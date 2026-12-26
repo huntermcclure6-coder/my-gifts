@@ -334,7 +334,10 @@
         <option value="Other">Other</option>
       </select>
       <div class="grid grid-cols-2 gap-2">
-        <input id="p-bday" placeholder="Birthday (MM-DD)" class="w-full p-2.5 rounded surface-2 text-sm" />
+        <div class="flex items-center gap-1">
+          <input id="p-bday" placeholder="MM/DD (e.g. 10/23)" class="w-full p-2.5 rounded surface-2 text-sm" />
+          <input id="p-bday-picker" type="date" onchange="applyDatePickerToBirthday(this.value, 'p-bday', 'p-year')" class="w-9 h-9 p-1 rounded surface-2 text-xs cursor-pointer shrink-0" title="Pick from calendar" />
+        </div>
         <input id="p-year" placeholder="Birth Year (optional)" class="w-full p-2.5 rounded surface-2 text-sm" />
       </div>
       <input id="p-likes" placeholder="General likes (comma separated)" class="w-full p-2.5 rounded surface-2 text-sm" />
@@ -374,7 +377,10 @@
             <option value="Coworker">Coworker</option>
             <option value="Other">Other</option>
           </select>
-          <input id="prof-bday" placeholder="Birthday (MM-DD)" class="w-full p-2 rounded card text-sm" />
+          <div class="flex items-center gap-1">
+            <input id="prof-bday" placeholder="MM/DD (e.g. 10/23)" class="w-full p-2 rounded card text-sm" />
+            <input id="prof-bday-picker" type="date" onchange="applyDatePickerToBirthday(this.value, 'prof-bday', 'prof-year')" class="w-9 h-9 p-1 rounded card text-xs cursor-pointer shrink-0" title="Pick from calendar" />
+          </div>
           <input id="prof-year" placeholder="Birth Year" class="w-full p-2 rounded card text-sm" />
         </div>
         <input id="prof-likes" placeholder="Likes (comma separated)" class="w-full p-2 rounded card text-sm" />
@@ -600,6 +606,33 @@
     let toastTimer = null;
 
     // ================= HELPERS =================
+    function normalizeBirthday(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return '';
+      // Match MM/DD, MM-DD, M/D, M-D
+      let m = s.match(/^(\d{1,2})\s*[\/\-]\s*(\d{1,2})$/);
+      if (!m) {
+        // Match compact MMDD (e.g., 1023)
+        m = s.match(/^(\d{2})(\d{2})$/);
+      }
+      if (!m) return s;
+      const month = parseInt(m[1], 10);
+      const day = parseInt(m[2], 10);
+      if (month < 1 || month > 12 || day < 1 || day > 31) return s;
+      return `${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
+
+    function applyDatePickerToBirthday(isoDate, bdayInputId, yearInputId) {
+      if (!isoDate) return;
+      const parts = isoDate.split('-');
+      if (parts.length !== 3) return;
+      const [y, m, d] = parts;
+      const bdayEl = document.getElementById(bdayInputId);
+      const yearEl = document.getElementById(yearInputId);
+      if (bdayEl) bdayEl.value = `${m}-${d}`;
+      if (yearEl && y) yearEl.value = y;
+    }
+
     function esc(s) {
       return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     }
@@ -762,7 +795,8 @@
     }
 
     function daysUntilBirthday(mmdd) {
-      const parts = String(mmdd || '').split('-');
+      const norm = normalizeBirthday(mmdd);
+      const parts = String(norm || '').split('-');
       if (parts.length !== 2) return 999;
       const now = new Date(); now.setHours(0, 0, 0, 0);
       let dt = new Date(now.getFullYear(), parseInt(parts[0], 10) - 1, parseInt(parts[1], 10));
@@ -896,11 +930,12 @@
     function addPerson() {
       const name = document.getElementById('p-name').value.trim();
       if (!name) { showToast('Please enter a name.'); return; }
+      const birthday = normalizeBirthday(document.getElementById('p-bday').value);
       state.people.push({
         id: 'p_' + Date.now(),
         name,
         group: document.getElementById('p-group').value,
-        birthday: document.getElementById('p-bday').value.trim(),
+        birthday,
         birthYear: document.getElementById('p-year').value.trim(),
         likes: document.getElementById('p-likes').value.split(',').map(s => s.trim()).filter(Boolean),
         notes: document.getElementById('p-notes').value.trim(),
@@ -956,7 +991,7 @@
       const oldName = p.name;
       p.name = newName;
       p.group = document.getElementById('prof-group').value;
-      p.birthday = document.getElementById('prof-bday').value.trim();
+      p.birthday = normalizeBirthday(document.getElementById('prof-bday').value);
       p.birthYear = document.getElementById('prof-year').value.trim();
       p.likes = document.getElementById('prof-likes').value.split(',').map(s => s.trim()).filter(Boolean);
       p.notes = document.getElementById('prof-notes').value.trim();
@@ -1095,7 +1130,7 @@
         const iso = `${calYear}-${mm}-${dd}`;
         const isToday = iso === todayIso;
 
-        const bdays = state.people.filter(p => p.birthday === `${mm}-${dd}`);
+        const bdays = state.people.filter(p => normalizeBirthday(p.birthday) === `${mm}-${dd}`);
         const occs = state.occasions.filter(o => o.date === iso);
         const rems = getRemindersForDate(iso);
 
@@ -1130,12 +1165,13 @@
         if (diff === lead) rems.push({ eventName: o.name, date: o.date, leadDays: lead });
       });
       state.people.forEach(p => {
-        if (!p.birthday) return;
-        const [pm, pd] = p.birthday.split('-').map(n => parseInt(n, 10));
+        const norm = normalizeBirthday(p.birthday);
+        if (!norm) return;
+        const [pm, pd] = norm.split('-').map(n => parseInt(n, 10));
         if (!pm || !pd) return;
         const bd = new Date(target.getFullYear(), pm - 1, pd);
         const diff = Math.round((bd - target) / 86400000);
-        if (diff === 14) rems.push({ eventName: `${p.name}'s Birthday`, date: `${target.getFullYear()}-${p.birthday}`, leadDays: 14 });
+        if (diff === 14) rems.push({ eventName: `${p.name}'s Birthday`, date: `${target.getFullYear()}-${norm}`, leadDays: 14 });
       });
       return rems;
     }
@@ -1151,7 +1187,7 @@
         openModal('occasion-modal', { date: iso });
       };
 
-      const bdays = state.people.filter(p => p.birthday === `${mm}-${dd}`);
+      const bdays = state.people.filter(p => normalizeBirthday(p.birthday) === `${mm}-${dd}`);
       const occs = state.occasions.filter(o => o.date === iso);
       const rems = getRemindersForDate(iso);
 
