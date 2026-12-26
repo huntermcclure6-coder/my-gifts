@@ -1,0 +1,1490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Gifts — v1</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="my_gift_icon.png" />
+  <meta name="theme-color" content="#8b5cf6" />
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --accent: #8b5cf6;
+      --bg: #0b0b12;
+      --surface: #141422;
+      --surface-2: #1c1c2e;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --border: #2a2a40;
+    }
+    body.theme-light {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+    }
+    .surface-2 {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .accent-bg { background: var(--accent); }
+    .accent-text { color: var(--accent); }
+    .accent-border { border-color: var(--accent); }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .modal-backdrop {
+      backdrop-filter: blur(4px);
+    }
+    input, select, textarea {
+      color: var(--text);
+    }
+    input[type="checkbox"] {
+      accent-color: var(--accent);
+      width: 1rem;
+      height: 1rem;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="min-h-screen">
+  <div class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)] pb-4">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight flex items-center gap-2">
+          My Gifts
+          <span class="text-xs font-medium px-2 py-0.5 rounded-full accent-bg text-white">v1</span>
+        </h1>
+        <p id="sync-status" class="text-xs text-[var(--muted)] mt-0.5">
+          Local cache ready • Connect DEFAULT_GAS_URL when deploying to Google Apps Script
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onclick="openModal('idea-modal')"
+          class="px-3.5 py-2 rounded-lg text-sm font-medium accent-bg text-white hover:opacity-90 transition cursor-pointer"
+        >
+          + Quick Gift Idea
+        </button>
+        <button
+          type="button"
+          onclick="openModal('settings-modal')"
+          class="px-3 py-2 rounded-lg text-sm font-medium surface-2 hover:opacity-90 transition cursor-pointer flex items-center gap-1.5"
+          title="Settings & Backup"
+        >
+          <span>⚙</span>
+          <span class="hidden sm:inline">Settings</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Nav Tabs (4 Streamlined Views) -->
+    <nav class="flex flex-wrap gap-2">
+      <button type="button" data-tab="upcoming" class="tab-btn active px-4 py-2 rounded-lg text-sm font-medium surface-2 cursor-pointer" onclick="switchTab('upcoming')">Upcoming</button>
+      <button type="button" data-tab="calendar" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium surface-2 cursor-pointer" onclick="switchTab('calendar')">Calendar</button>
+      <button type="button" data-tab="people" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium surface-2 cursor-pointer" onclick="switchTab('people')">People</button>
+      <button type="button" data-tab="holidays" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium surface-2 cursor-pointer" onclick="switchTab('holidays')">Holidays &amp; Checklists</button>
+    </nav>
+
+    <!-- KPI Row -->
+    <section id="kpi-row" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></section>
+
+    <!-- TAB 1: UPCOMING -->
+    <section id="tab-upcoming" class="space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="card p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="font-semibold text-base">Next 90 Days — Birthdays &amp; Holidays</h2>
+            <span class="text-xs text-[var(--muted)]">Click any event for checklist</span>
+          </div>
+          <div id="upcoming-list" class="space-y-2"></div>
+        </div>
+        <div class="card p-4 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="font-semibold text-base">Budget vs. Actual Summary</h2>
+            <span class="text-xs text-[var(--muted)]">Next 90 days only</span>
+          </div>
+          <div id="cost-summary" class="space-y-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: CALENDAR -->
+    <section id="tab-calendar" class="hidden space-y-4">
+      <div class="card p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <h2 id="cal-month-label" class="text-lg font-semibold">Month Year</h2>
+            <select id="cal-year-select" onchange="jumpCalendarYear(this.value)" class="px-2.5 py-1 rounded-lg text-sm surface-2 cursor-pointer"></select>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="shiftCalendarMonth(-1)" class="px-3 py-1.5 rounded-lg text-sm surface-2 hover:opacity-90 cursor-pointer">&larr; Prev</button>
+            <button type="button" onclick="jumpCalendarToday()" class="px-3 py-1.5 rounded-lg text-sm accent-bg text-white hover:opacity-90 cursor-pointer">Today</button>
+            <button type="button" onclick="shiftCalendarMonth(1)" class="px-3 py-1.5 rounded-lg text-sm surface-2 hover:opacity-90 cursor-pointer">Next &rarr;</button>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>Birthday</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full accent-bg"></span>Holiday / Occasion</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Reminder Lead</span>
+          </div>
+          <span>Click any day or event for details</span>
+        </div>
+        <div class="grid grid-cols-7 gap-1.5 text-center text-xs font-medium text-[var(--muted)]">
+          <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+        </div>
+        <div id="cal-grid" class="grid grid-cols-7 gap-1.5"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PEOPLE -->
+    <section id="tab-people" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold">People Directory</h2>
+          <p class="text-xs text-[var(--muted)]">Click any person card to view/edit their profile, gift wants &amp; ideas, and previously given gifts.</p>
+        </div>
+        <button
+          type="button"
+          onclick="openModal('person-modal')"
+          class="px-3.5 py-2 rounded-lg text-sm font-medium accent-bg text-white hover:opacity-90 transition cursor-pointer"
+        >
+          + Add Person
+        </button>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <input
+          id="people-search"
+          type="search"
+          oninput="renderPeopleGrid()"
+          placeholder="Search people, likes, or wants..."
+          class="w-full sm:w-72 px-3 py-2 rounded-lg text-sm surface-2"
+        />
+        <div id="people-group-pills" class="flex flex-wrap gap-1.5 text-xs">
+          <button type="button" data-group="ALL" onclick="setPeopleGroupFilter('ALL')" class="px-3 py-1.5 rounded-full font-medium accent-bg text-white cursor-pointer">All</button>
+          <button type="button" data-group="Family" onclick="setPeopleGroupFilter('Family')" class="px-3 py-1.5 rounded-full font-medium surface-2 cursor-pointer">Family</button>
+          <button type="button" data-group="Friend" onclick="setPeopleGroupFilter('Friend')" class="px-3 py-1.5 rounded-full font-medium surface-2 cursor-pointer">Friend</button>
+          <button type="button" data-group="Coworker" onclick="setPeopleGroupFilter('Coworker')" class="px-3 py-1.5 rounded-full font-medium surface-2 cursor-pointer">Coworker</button>
+          <button type="button" data-group="Other" onclick="setPeopleGroupFilter('Other')" class="px-3 py-1.5 rounded-full font-medium surface-2 cursor-pointer">Other</button>
+        </div>
+      </div>
+      <div id="people-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- TAB 4: HOLIDAYS & CHECKLISTS -->
+    <section id="tab-holidays" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-lg font-semibold">Occasion Checklist</h2>
+          <select id="occasion-filter" onchange="renderHolidays()" class="px-3 py-1.5 rounded-lg text-sm surface-2 cursor-pointer"></select>
+          <button
+            type="button"
+            id="window-toggle-btn"
+            onclick="toggleChecklistWindow()"
+            class="px-3 py-1.5 rounded-lg text-xs font-medium surface-2 hover:opacity-90 cursor-pointer"
+          >
+            Next 90 Days (Auto-Synced)
+          </button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onclick="restoreDefaultHolidays()"
+            class="px-3 py-2 rounded-lg text-xs font-medium surface-2 hover:opacity-90 transition cursor-pointer"
+            title="Restore any deleted built-in major holidays"
+          >
+            Restore Default Holidays
+          </button>
+          <button
+            type="button"
+            onclick="openModal('occasion-modal')"
+            class="px-3.5 py-2 rounded-lg text-sm font-medium surface-2 hover:opacity-90 transition cursor-pointer"
+          >
+            + Add Occasion
+          </button>
+          <button
+            type="button"
+            id="edit-occasion-btn"
+            onclick="openEditSelectedOccasion()"
+            class="hidden px-3.5 py-2 rounded-lg text-sm font-medium surface-2 hover:opacity-90 transition cursor-pointer"
+          >
+            Edit Occasion
+          </button>
+          <button
+            type="button"
+            onclick="openModal('checklist-modal')"
+            class="px-3.5 py-2 rounded-lg text-sm font-medium accent-bg text-white hover:opacity-90 transition cursor-pointer"
+          >
+            + Add Gift Item
+          </button>
+        </div>
+      </div>
+
+      <div class="card overflow-x-auto">
+        <table class="w-full text-sm text-left min-w-[680px]">
+          <thead class="border-b border-[var(--border)] text-[var(--muted)] text-xs uppercase tracking-wider">
+            <tr>
+              <th class="p-3.5">Occasion</th>
+              <th class="p-3.5">Person</th>
+              <th class="p-3.5">Gift</th>
+              <th class="p-3.5">Est. Cost</th>
+              <th class="p-3.5">Actual Cost</th>
+              <th class="p-3.5 text-center">Bought</th>
+              <th class="p-3.5 text-center">Given</th>
+              <th class="p-3.5 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="checklist-body" class="divide-y divide-[var(--border)]"></tbody>
+          <tfoot id="checklist-foot" class="border-t border-[var(--border)] bg-white/[0.02] text-xs font-semibold"></tfoot>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= MODALS ================= -->
+
+  <!-- Settings & Backup Modal -->
+  <div id="settings-modal" onclick="if (event.target === this) closeModal('settings-modal')" class="fixed inset-0 bg-black/70 modal-backdrop hidden items-center justify-center p-4 z-50">
+    <div class="card w-full max-w-md p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-semibold text-lg">Settings &amp; Backup</h3>
+        <button type="button" onclick="closeModal('settings-modal')" class="text-[var(--muted)] hover:text-[var(--text)] text-lg cursor-pointer">&times;</button>
+      </div>
+      <div class="surface-2 p-3.5 space-y-3">
+        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Appearance</div>
+        <div class="flex items-center justify-between">
+          <span class="text-sm">Color Mode</span>
+          <button type="button" onclick="toggleThemeMode()" class="px-3 py-1.5 rounded-lg text-xs font-medium card hover:opacity-90 cursor-pointer">Toggle Light / Dark</button>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-sm">Accent Color</span>
+          <input type="color" id="accent-picker" value="#8b5cf6" class="h-8 w-12 rounded cursor-pointer bg-transparent border-0" onchange="setAccentColor(this.value)" />
+        </div>
+      </div>
+      <div class="surface-2 p-3.5 space-y-2.5">
+        <div class="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Local JSON Backup</div>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="exportStateJson()" class="flex-1 px-3 py-2 rounded-lg text-xs font-medium card hover:opacity-90 cursor-pointer">Export JSON</button>
+          <button type="button" onclick="document.getElementById('import-json-input').click()" class="flex-1 px-3 py-2 rounded-lg text-xs font-medium card hover:opacity-90 cursor-pointer">Import JSON</button>
+          <input id="import-json-input" type="file" accept="application/json,.json" class="hidden" onchange="importStateJson(event)" />
+        </div>
+      </div>
+      <div class="flex justify-end pt-1">
+        <button type="button" onclick="closeModal('settings-modal')" class="px-4 py-2 rounded-lg surface-2 text-sm cursor-pointer">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Calendar Day Pop-up Modal -->
+  <div id="calendar-day-modal" onclick="if (event.target === this) closeModal('calendar-day-modal')" class="fixed inset-0 bg-black/70 modal-backdrop hidden items-center justify-center p-4 z-50">
+    <div class="card w-full max-w-lg max-h-[85vh] overflow-y-auto p-5 space-y-4 shadow-2xl">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <div class="text-[11px] uppercase tracking-wider text-[var(--muted)]">Selected Day</div>
+          <h3 id="cal-modal-date-label" class="font-semibold text-lg">Date</h3>
+        </div>
+        <button type="button" onclick="closeModal('calendar-day-modal')" class="text-[var(--muted)] hover:text-[var(--text)] text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <div id="cal-modal-body" class="space-y-3"></div>
+      <div class="flex justify-end gap-2 pt-2 border-t border-[var(--border)]">
+        <button type="button" onclick="closeModal('calendar-day-modal')" class="px-3.5 py-2 rounded-lg surface-2 text-sm cursor-pointer">Close</button>
+        <button type="button" id="cal-modal-add-btn" class="px-3.5 py-2 rounded-lg accent-bg text-white text-sm font-medium cursor-pointer">+ Add Occasion on This Day</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Person Modal -->
+  <div id="person-modal" onclick="if (event.target === this) closeModal('person-modal')" class="fixed inset-0 bg-black/70 modal-backdrop hidden items-center justify-center p-4 z-50">
+    <div class="card w-full max-w-md p-5 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-semibold text-lg">Add Person</h3>
+        <button type="button" onclick="closeModal('person-modal')" class="text-[var(--muted)] hover:text-[var(--text)] text-lg cursor-pointer">&times;</button>
+      </div>
+      <input id="p-name" placeholder="Full Name" class="w-full p-2.5 rounded surface-2 text-sm" />
+      <select id="p-group" class="w-full p-2.5 rounded surface-2 text-sm">
+        <option value="Family">Family</option>
+        <option value="Friend">Friend</option>
+        <option value="Coworker">Coworker</option>
+        <option value="Other">Other</option>
+      </select>
+      <div class="grid grid-cols-2 gap-2">
+        <input id="p-bday" placeholder="Birthday (MM-DD)" class="w-full p-2.5 rounded surface-2 text-sm" />
+        <input id="p-year" placeholder="Birth Year (optional)" class="w-full p-2.5 rounded surface-2 text-sm" />
+      </div>
+      <input id="p-likes" placeholder="General likes (comma separated)" class="w-full p-2.5 rounded surface-2 text-sm" />
+      <input id="p-notes" placeholder="Sizes / preferences / notes" class="w-full p-2.5 rounded surface-2 text-sm" />
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeModal('person-modal')" class="px-3.5 py-2 rounded-lg surface-2 text-sm cursor-pointer">Cancel</button>
+        <button type="button" onclick="addPerson()" class="px-3.5 py-2 rounded-lg accent-bg text-white text-sm font-medium cursor-pointer">Save Person</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Person Profile Modal -->
+  <div id="profile-modal" onclick="if (event.target === this) closeModal('profile-modal')" class="fixed inset-0 bg-black/70 modal-backdrop hidden items-center justify-center p-4 z-50">
+    <div class="card w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 space-y-5 shadow-2xl">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div id="prof-avatar"></div>
+          <div>
+            <h3 id="prof-title" class="text-xl font-bold">Person</h3>
+            <p id="prof-subtitle" class="text-xs text-[var(--muted)]"></p>
+          </div>
+        </div>
+        <button type="button" onclick="closeModal('profile-modal')" class="text-[var(--muted)] hover:text-[var(--text)] text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+
+      <!-- Edit Profile -->
+      <div class="surface-2 p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h4 class="font-semibold text-sm">Profile Details</h4>
+          <button type="button" onclick="deleteCurrentPerson()" class="text-xs text-red-400 hover:underline cursor-pointer">Delete Person</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <input id="prof-name" placeholder="Name" class="w-full p-2 rounded card text-sm" />
+          <select id="prof-group" class="w-full p-2 rounded card text-sm">
+            <option value="Family">Family</option>
+            <option value="Friend">Friend</option>
+            <option value="Coworker">Coworker</option>
+            <option value="Other">Other</option>
+          </select>
+          <input id="prof-bday" placeholder="Birthday (MM-DD)" class="w-full p-2 rounded card text-sm" />
+          <input id="prof-year" placeholder="Birth Year" class="w-full p-2 rounded card text-sm" />
+        </div>
+        <input id="prof-likes" placeholder="Likes (comma separated)" class="w-full p-2 rounded card text-sm" />
+        <input id="prof-notes" placeholder="Sizes / notes" class="w-full p-2 rounded card text-sm" />
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <label class="text-xs text-[var(--muted)] cursor-pointer px-2.5 py-1.5 rounded card hover:opacity-90">
+            Upload Photo
+            <input type="file" accept="image/*" class="hidden" onchange="handleProfilePhotoUpload(event)" />
+          </label>
+          <button type="button" onclick="removeProfilePhoto()" class="text-xs text-[var(--muted)] hover:text-red-400 cursor-pointer">Remove Photo</button>
+          <button type="button" onclick="saveCurrentPersonProfile()" class="ml-auto px-3.5 py-1.5 rounded-lg accent-bg text-white text-xs font-medium cursor-pointer">Save Changes</button>
+        </div>
+      </div>
+
+      <!-- Gift Wants & Ideas -->
+      <div class="surface-2 p-4 space-y-3">
+        <h4 class="font-semibold text-sm">Gift Wants &amp; Ideas</h4>
+        <div id="prof-wants-list" class="space-y-2"></div>
+        <div class="grid grid-cols-1 sm:grid-cols-[1fr_110px_auto] gap-2 pt-2 border-t border-[var(--border)]">
+          <input id="prof-new-want" placeholder="Add want or gift idea..." class="w-full p-2 rounded card text-sm" />
+          <input id="prof-new-want-cost" type="number" step="0.01" placeholder="Est. $" class="w-full p-2 rounded card text-sm" />
+          <button type="button" onclick="addWantToCurrentPerson()" class="px-3 py-2 rounded-lg accent-bg text-white text-xs font-medium cursor-pointer">+ Add</button>
+        </div>
+      </div>
+
+      <!-- Previously Given Gifts -->
+      <div class="surface-2 p-4 space-y-3">
+        <h4 class="font-semibold text-sm">Previously Given Gifts</h4>
+        <div id="prof-past-list" class="space-y-2"></div>
+        <div class="grid grid-cols-1 sm:grid-cols-[1fr_130px_90px_auto] gap-2 pt-2 border-t border-[var(--border)]">
+          <input id="prof-new-past" placeholder="Gift given..." class="w-full p-2 rounded card text-sm" />
+          <input id="prof-new-past-occ" placeholder="Occasion" class="w-full p-2 rounded card text-sm" />
+          <input id="prof-new-past-cost" type="number" step="0.01" placeholder="Actual $" class="w-full p-2 rounded card text-sm" />
+          <button type="button" onclick="addPastGiftToCurrentPerson()" class="px-3 py-2 rounded-lg accent-bg text-white text-xs font-medium cursor-pointer">+ Log</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Occasion Modal -->
+  <div id="occasion-modal" onclick="if (event.target === this) closeModal('occasion-modal')" class="fixed inset-0 bg-black/70 modal-backdrop hidden items-center justify-center p-4 z-50">
+    <div class="card w-full max-w-md p-5 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 id="occasion-modal-title" class="font-semibold text-lg">Add Occasion</h3>
+        <button type="button" onclick="closeModal('occasion-modal')" class="text-[var(--muted)] hover:text-[var(--text)] text-lg cursor-pointer">&times;</button>
+      </div>
+      <input id="o-edit-id" type="hidden" value="" />
+      <div>
+        <label class="text-xs text-[var(--muted)] block mb-1">Occasion Name</label>
+        <input id="o-name" placeholder="e.g., Anniversary or Grandma's Birthday" class="w-full p-2.5 rounded surface-2 text-sm" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-xs text-[var(--muted)] block mb-1">Type</label>
+          <select id="o-type" class="w-full p-2.5 rounded surface-2 text-sm">
+            <option value="Holiday">Holiday</option>
+            <option value="Birthday">Birthday</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-xs text-[var(--muted)] block mb-1">Date</label>
+          <input id="o-date" type="date" class="w-full p-2.5 rounded surface-2 text-sm" />
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-xs text-[var(--muted)] block mb-1">Budget ($)</label>
+          <input id="o-budget" type="number" step="0.01" placeholder="0.00" class="w-full p-2.5 rounded surface-2 text-sm" />
+        </div>
+        <div>
+          <label class="text-xs text-[var(--muted)] block mb-1">Reminder Lead Time (days)</label>
+          <input id="o-lead" type="number" min="0" value="14" class="w-full p-2.5 rounded surface-2 text-sm" />
+        </div>
+      </div>
+      <div class="flex items-center justify-between gap-2 pt-2">
+        <button type="button" id="o-delete-btn" onclick="deleteEditingOccasion()" class="hidden px-3 py-2 rounded-lg text-xs font-medium bg-red-500/20 text-red-300 hover:bg-red-500/30 cursor-pointer">Delete</button>
+        <div class="flex gap-2 ml-auto">
+          <button type="button" onclick="closeModal('occasion-modal')" class="px-3.5 py-2 rounded-lg surface-2 text-sm cursor-pointer">Cancel</button>
+          <button type="button" onclick="saveOccasionModal()" class="px-3.5 py-2 rounded-lg accent-bg text-white text-sm font-medium cursor-pointer">Save Occasion</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Checklist Gift Modal -->
+  <div id="checklist-modal" onclick="if (event.target === this) closeModal('checklist-modal')" class="fixed inset-0 bg-black/70 modal-backdrop hidden items-center justify-center p-4 z-50">
+    <div class="card w-full max-w-md p-5 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 id="checklist-modal-title" class="font-semibold text-lg">Add Gift to Checklist</h3>
+        <button type="button" onclick="closeModal('checklist-modal')" class="text-[var(--muted)] hover:text-[var(--text)] text-lg cursor-pointer">&times;</button>
+      </div>
+      <input id="c-edit-id" type="hidden" value="" />
+      <div>
+        <label class="text-xs text-[var(--muted)] block mb-1">Occasion / Birthday</label>
+        <select id="c-occasion" class="w-full p-2.5 rounded surface-2 text-sm"></select>
+      </div>
+      <div>
+        <label class="text-xs text-[var(--muted)] block mb-1">Person</label>
+        <select id="c-person" class="w-full p-2.5 rounded surface-2 text-sm"></select>
+      </div>
+      <div>
+        <label class="text-xs text-[var(--muted)] block mb-1">Gift Description</label>
+        <input id="c-gift" placeholder="e.g., Pour-over kettle" class="w-full p-2.5 rounded surface-2 text-sm" />
+      </div>
+      <p id="c-dup-warning" class="hidden text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3 py-2">
+        This exact gift is already on the checklist for this person and occasion.
+      </p>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-xs text-[var(--muted)] block mb-1">Est. Cost ($)</label>
+          <input id="c-est" type="number" step="0.01" placeholder="0.00" class="w-full p-2.5 rounded surface-2 text-sm" />
+        </div>
+        <div>
+          <label class="text-xs text-[var(--muted)] block mb-1">Actual Cost ($)</label>
+          <input id="c-actual" type="number" step="0.01" placeholder="0.00" class="w-full p-2.5 rounded surface-2 text-sm" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeModal('checklist-modal')" class="px-3.5 py-2 rounded-lg surface-2 text-sm cursor-pointer">Cancel</button>
+        <button type="button" id="c-save-btn" onclick="saveChecklistModal()" class="px-3.5 py-2 rounded-lg accent-bg text-white text-sm font-medium cursor-pointer">Save Gift</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Gift Idea Modal -->
+  <div id="idea-modal" onclick="if (event.target === this) closeModal('idea-modal')" class="fixed inset-0 bg-black/70 modal-backdrop hidden items-center justify-center p-4 z-50">
+    <div class="card w-full max-w-md p-5 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="font-semibold text-lg">Quick Gift Idea</h3>
+        <button type="button" onclick="closeModal('idea-modal')" class="text-[var(--muted)] hover:text-[var(--text)] text-lg cursor-pointer">&times;</button>
+      </div>
+      <div>
+        <label class="text-xs text-[var(--muted)] block mb-1">For Person</label>
+        <select id="i-person" class="w-full p-2.5 rounded surface-2 text-sm"></select>
+      </div>
+      <input id="i-title" placeholder="Gift idea description" class="w-full p-2.5 rounded surface-2 text-sm" />
+      <input id="i-cost" type="number" step="0.01" placeholder="Estimated cost ($)" class="w-full p-2.5 rounded surface-2 text-sm" />
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeModal('idea-modal')" class="px-3.5 py-2 rounded-lg surface-2 text-sm cursor-pointer">Cancel</button>
+        <button type="button" onclick="addQuickIdea()" class="px-3.5 py-2 rounded-lg accent-bg text-white text-sm font-medium cursor-pointer">Save to Profile</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-[60] hidden px-4 py-2.5 rounded-xl card shadow-2xl text-sm font-medium border-[var(--accent)]"></div>
+
+  <script>
+    // ================= CONFIG =================
+    // Paste your deployed Google Apps Script Web App /exec URL here when ready:
+    const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbzwIUFB4uPMm64sMjuVLEYZMVQW5XjoG_1rIGIcbSQ3ZWydmIqYoLUvLbvlt_uPB29K/exec';
+    const STORAGE_KEY = 'my_gifts_state_v1';
+    const THEME_KEY = 'my_gifts_theme_v1';
+
+    function buildDefaultHolidays(year) {
+      return [
+        { id: `h_ny_${year}`, name: `New Year's Day ${year}`, type: 'Holiday', date: `${year}-01-01`, budget: 0, leadDays: 14, notes: '' },
+        { id: `h_val_${year}`, name: `Valentine's Day ${year}`, type: 'Holiday', date: `${year}-02-14`, budget: 150, leadDays: 14, notes: '' },
+        { id: `h_mom_${year}`, name: `Mother's Day ${year}`, type: 'Holiday', date: `${year}-05-09`, budget: 100, leadDays: 14, notes: '' },
+        { id: `h_dad_${year}`, name: `Father's Day ${year}`, type: 'Holiday', date: `${year}-06-20`, budget: 100, leadDays: 14, notes: '' },
+        { id: `h_hal_${year}`, name: `Halloween ${year}`, type: 'Holiday', date: `${year}-10-31`, budget: 50, leadDays: 14, notes: '' },
+        { id: `h_thx_${year}`, name: `Thanksgiving ${year}`, type: 'Holiday', date: `${year}-11-25`, budget: 100, leadDays: 14, notes: '' },
+        { id: `h_xmas_${year}`, name: `Christmas ${year}`, type: 'Holiday', date: `${year}-12-25`, budget: 800, leadDays: 30, notes: '' }
+      ];
+    }
+
+    const DEFAULT_STATE = {
+      people: [
+        {
+          id: 'p1', name: 'Alex', group: 'Family', birthday: '01-12', birthYear: '1992',
+          likes: ['Coffee', 'Sci-Fi'], notes: 'Size L hoodie', photoUrl: '',
+          wants: [{ id: 'w1', title: 'Pour-over kettle', estCost: 85 }],
+          pastGifts: [{ id: 'pg1', date: '2025-12-25', occasion: 'Christmas 2025', gift: 'Aeropress Go', actualCost: 39 }]
+        },
+        {
+          id: 'p2', name: 'Sam', group: 'Friend', birthday: '02-04', birthYear: '1995',
+          likes: ['Camping', 'Hiking'], notes: '', photoUrl: '',
+          wants: [{ id: 'w2', title: 'Insulated camp mug', estCost: 28 }],
+          pastGifts: []
+        }
+      ],
+      occasions: buildDefaultHolidays(2027),
+      checklist: [
+        { id: 'c1', occasionName: "Alex's Birthday", personName: 'Alex', gift: 'Pour-over kettle', estCost: 85, actualCost: 79, bought: true, given: false }
+      ]
+    };
+
+    function normalizeState(raw) {
+      const s = raw && typeof raw === 'object' ? raw : {};
+      return {
+        people: Array.isArray(s.people) ? s.people.map(p => ({
+          id: p.id || ('p_' + Math.random().toString(36).slice(2, 8)),
+          name: p.name || 'Unnamed',
+          group: p.group || 'Other',
+          birthday: p.birthday || '',
+          birthYear: p.birthYear || '',
+          likes: Array.isArray(p.likes) ? p.likes : [],
+          notes: p.notes || '',
+          photoUrl: p.photoUrl || '',
+          wants: Array.isArray(p.wants) ? p.wants : [],
+          pastGifts: Array.isArray(p.pastGifts) ? p.pastGifts : []
+        })) : structuredClone(DEFAULT_STATE.people),
+        occasions: Array.isArray(s.occasions) ? s.occasions : structuredClone(DEFAULT_STATE.occasions),
+        checklist: Array.isArray(s.checklist) ? s.checklist : []
+      };
+    }
+
+    function loadLocal() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? normalizeState(JSON.parse(raw)) : structuredClone(DEFAULT_STATE);
+      } catch {
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+
+    let state = loadLocal();
+    let currentProfilePersonId = null;
+    let checklistWindowMode = 'NEXT90';
+    let peopleGroupFilter = 'ALL';
+    let calYear = new Date().getFullYear();
+    let calMonth = new Date().getMonth();
+    let toastTimer = null;
+
+    // ================= HELPERS =================
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+    function escJs(s) {
+      return String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+    function getActiveGasUrl() {
+      return (DEFAULT_GAS_URL || '').trim();
+    }
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function loadTheme() {
+      try {
+        const t = JSON.parse(localStorage.getItem(THEME_KEY) || '{}');
+        if (t.light) document.body.classList.add('theme-light');
+        if (t.accent) {
+          document.documentElement.style.setProperty('--accent', t.accent);
+          const picker = document.getElementById('accent-picker');
+          if (picker) picker.value = t.accent;
+        }
+      } catch {}
+    }
+    function toggleThemeMode() {
+      document.body.classList.toggle('theme-light');
+      const t = JSON.parse(localStorage.getItem(THEME_KEY) || '{}');
+      t.light = document.body.classList.contains('theme-light');
+      localStorage.setItem(THEME_KEY, JSON.stringify(t));
+    }
+    function setAccentColor(hex) {
+      document.documentElement.style.setProperty('--accent', hex);
+      const t = JSON.parse(localStorage.getItem(THEME_KEY) || '{}');
+      t.accent = hex;
+      localStorage.setItem(THEME_KEY, JSON.stringify(t));
+    }
+
+    function saveLocalAndSync() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      renderAll();
+      const url = getActiveGasUrl();
+      if (url) {
+        document.getElementById('sync-status').textContent = 'Syncing to My Gifts Sheet...';
+        fetch(url, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'save', state })
+        }).then(() => {
+          document.getElementById('sync-status').textContent = 'Synced to My Gifts Sheet • ' + new Date().toLocaleTimeString();
+        }).catch(() => {
+          document.getElementById('sync-status').textContent = 'Saved locally (sync pending)';
+        });
+      }
+    }
+
+    async function loadFromSheet() {
+      const url = getActiveGasUrl();
+      if (!url) return;
+      const statusEl = document.getElementById('sync-status');
+      try {
+        statusEl.textContent = 'Checking My Gifts Sheet...';
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data && data.state) {
+          state = normalizeState(data.state);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          renderAll();
+          statusEl.textContent = 'Synced from My Gifts Sheet • ' + new Date().toLocaleTimeString();
+        }
+      } catch {
+        statusEl.textContent = 'Using local cache (Sheet pull failed)';
+      }
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+      ['upcoming', 'calendar', 'people', 'holidays'].forEach(t => {
+        const el = document.getElementById('tab-' + t);
+        if (el) el.classList.toggle('hidden', t !== tab);
+      });
+      if (tab === 'calendar') renderCalendar();
+      if (tab === 'holidays') renderHolidays();
+      if (tab === 'people') renderPeopleGrid();
+    }
+
+    function goToChecklistForEvent(occasionName) {
+      closeModal('calendar-day-modal');
+      switchTab('holidays');
+      const occSel = document.getElementById('occasion-filter');
+      if (occSel) {
+        if (![...occSel.options].some(o => o.value === occasionName)) {
+          const opt = document.createElement('option');
+          opt.value = occasionName;
+          opt.textContent = occasionName;
+          occSel.appendChild(opt);
+        }
+        occSel.value = occasionName;
+      }
+      renderHolidays();
+    }
+
+    function openModal(id, preset = {}) {
+      if (id === 'checklist-modal') {
+        document.getElementById('c-dup-warning').classList.add('hidden');
+        document.getElementById('c-edit-id').value = preset.editId || '';
+        document.getElementById('checklist-modal-title').textContent = preset.editId ? 'Edit Checklist Gift' : 'Add Gift to Checklist';
+        document.getElementById('c-save-btn').textContent = preset.editId ? 'Save Changes' : 'Add Gift';
+        const occSel = document.getElementById('c-occasion');
+        const perSel = document.getElementById('c-person');
+        const birthdayLabels = state.people.filter(p => p.birthday).map(p => `${p.name}'s Birthday`);
+        const occasionLabels = state.occasions.map(o => o.name);
+        const allOptions = Array.from(new Set([...occasionLabels, ...birthdayLabels]));
+        occSel.innerHTML = allOptions.length
+          ? allOptions.map(name => `<option value="${esc(name)}">${esc(name)}</option>`).join('')
+          : '<option value="General">General</option>';
+        perSel.innerHTML = state.people.length
+          ? state.people.map(p => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join('')
+          : '<option value="Anyone">Anyone</option>';
+        if (preset.occasionName && [...occSel.options].some(o => o.value === preset.occasionName)) occSel.value = preset.occasionName;
+        if (preset.personName && [...perSel.options].some(o => o.value === preset.personName)) perSel.value = preset.personName;
+        if (!preset.editId) {
+          document.getElementById('c-gift').value = '';
+          document.getElementById('c-est').value = '';
+          document.getElementById('c-actual').value = '';
+        }
+      }
+      if (id === 'idea-modal') {
+        const perSel = document.getElementById('i-person');
+        perSel.innerHTML = state.people.length
+          ? state.people.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')
+          : '<option value="">Add a person first</option>';
+        document.getElementById('i-title').value = '';
+        document.getElementById('i-cost').value = '';
+      }
+      if (id === 'occasion-modal') {
+        document.getElementById('o-edit-id').value = preset.editId || '';
+        document.getElementById('occasion-modal-title').textContent = preset.editId ? 'Edit Occasion' : 'Add Occasion';
+        document.getElementById('o-delete-btn').classList.toggle('hidden', !preset.editId);
+        if (!preset.editId) {
+          document.getElementById('o-name').value = '';
+          document.getElementById('o-type').value = 'Holiday';
+          document.getElementById('o-date').value = preset.date || '';
+          document.getElementById('o-budget').value = '';
+          document.getElementById('o-lead').value = '14';
+        }
+      }
+      const el = document.getElementById(id);
+      if (el) { el.classList.remove('hidden'); el.classList.add('flex'); }
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
+    }
+
+    function daysUntilBirthday(mmdd) {
+      const parts = String(mmdd || '').split('-');
+      if (parts.length !== 2) return 999;
+      const now = new Date(); now.setHours(0, 0, 0, 0);
+      let dt = new Date(now.getFullYear(), parseInt(parts[0], 10) - 1, parseInt(parts[1], 10));
+      if (dt < now) dt = new Date(now.getFullYear() + 1, parseInt(parts[0], 10) - 1, parseInt(parts[1], 10));
+      return Math.round((dt - now) / 86400000);
+    }
+    function daysUntilDate(iso) {
+      if (!iso) return 999;
+      const now = new Date(); now.setHours(0, 0, 0, 0);
+      const dt = new Date(iso + 'T00:00:00');
+      return Math.round((dt - now) / 86400000);
+    }
+    function getUpcomingEvents(maxDays = 90) {
+      const events = [];
+      state.people.forEach(p => {
+        if (!p.birthday) return;
+        const d = daysUntilBirthday(p.birthday);
+        if (d >= 0 && d <= maxDays) {
+          events.push({ days: d, label: `${p.name}'s Birthday`, personName: p.name, type: 'Birthday', sub: p.birthday, lead: 14 });
+        }
+      });
+      state.occasions.forEach(o => {
+        if (!o.date) return;
+        const d = daysUntilDate(o.date);
+        if (d >= 0 && d <= maxDays) {
+          events.push({ days: d, label: o.name, personName: '—', type: o.type || 'Holiday', sub: o.date, lead: Number.isFinite(Number(o.leadDays)) ? Number(o.leadDays) : 14, budget: Number(o.budget || 0) });
+        }
+      });
+      return events.sort((a, b) => a.days - b.days);
+    }
+
+    function renderAvatarHtml(person, sizeCls = 'w-10 h-10 text-xs') {
+      if (person.photoUrl) {
+        return `<img src="${esc(person.photoUrl)}" alt="${esc(person.name)}" class="${sizeCls} rounded-full object-cover border border-[var(--border)] shrink-0" />`;
+      }
+      const initials = (person.name || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+      return `<div class="${sizeCls} rounded-full accent-bg text-white font-bold flex items-center justify-center shrink-0">${esc(initials)}</div>`;
+    }
+
+    // ================= RENDER ALL =================
+    function renderAll() {
+      const upcomingEvents = getUpcomingEvents(90);
+      const totalEst = state.checklist.reduce((s, c) => s + Number(c.estCost || 0), 0);
+      const totalAct = state.checklist.reduce((s, c) => s + Number(c.actualCost || 0), 0);
+      const boughtCount = state.checklist.filter(c => c.bought).length;
+
+      document.getElementById('kpi-row').innerHTML = `
+        <div class="card p-4"><div class="text-xs text-[var(--muted)]">Upcoming (90d)</div><div class="text-2xl font-bold mt-1">${upcomingEvents.length}</div></div>
+        <div class="card p-4"><div class="text-xs text-[var(--muted)]">People</div><div class="text-2xl font-bold mt-1">${state.people.length}</div></div>
+        <div class="card p-4"><div class="text-xs text-[var(--muted)]">Checklist Bought</div><div class="text-2xl font-bold mt-1">${boughtCount} / ${state.checklist.length}</div></div>
+        <div class="card p-4"><div class="text-xs text-[var(--muted)]">Est. / Actual Spend</div><div class="text-xl font-bold mt-1">$${totalEst.toFixed(0)} <span class="text-sm font-normal text-[var(--muted)]">/ $${totalAct.toFixed(0)}</span></div></div>
+      `;
+
+      document.getElementById('upcoming-list').innerHTML = upcomingEvents.length
+        ? upcomingEvents.map(e => {
+            const count = state.checklist.filter(c => c.occasionName === e.label).length;
+            const warnBadge = count === 0 ? '<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 ml-1">No gifts yet</span>' : '';
+            return `
+              <button type="button" onclick="goToChecklistForEvent('${escJs(e.label)}')" class="w-full text-left surface-2 p-3 flex items-center justify-between gap-3 hover:border-[var(--accent)] transition cursor-pointer">
+                <div>
+                  <div class="font-medium text-sm">${esc(e.label)} <span class="text-[11px] px-1.5 py-0.5 rounded surface-2 text-[var(--muted)] ml-1">${esc(e.type)}</span>${warnBadge}</div>
+                  <div class="text-xs text-[var(--muted)] mt-0.5">${esc(e.sub)} • Lead: <span class="accent-text font-medium">${e.lead}d before</span> • <span class="underline">View checklist &rarr;</span></div>
+                </div>
+                <span class="text-xs font-semibold px-2.5 py-1 rounded-full accent-bg text-white shrink-0">${e.days === 0 ? 'Today!' : e.days + 'd'}</span>
+              </button>`;
+          }).join('')
+        : '<div class="text-sm text-[var(--muted)] py-4">No birthdays or holidays in the next 90 days.</div>';
+
+      const upcomingOccs = state.occasions.filter(o => { const d = daysUntilDate(o.date); return d >= 0 && d <= 90; });
+      document.getElementById('cost-summary').innerHTML = upcomingOccs.length
+        ? upcomingOccs.map(o => {
+            const items = state.checklist.filter(c => c.occasionName === o.name);
+            const est = items.reduce((s, c) => s + Number(c.estCost || 0), 0);
+            const act = items.reduce((s, c) => s + Number(c.actualCost || 0), 0);
+            const budget = Number(o.budget || 0);
+            const pct = budget > 0 ? Math.min(100, Math.round((act / budget) * 100)) : 0;
+            return `
+              <button type="button" onclick="goToChecklistForEvent('${escJs(o.name)}')" class="w-full text-left surface-2 p-3 space-y-1.5 hover:border-[var(--accent)] transition cursor-pointer">
+                <div class="flex justify-between text-sm font-medium"><span>${esc(o.name)}</span><span>$${act.toFixed(0)} / $${budget.toFixed(0)}</span></div>
+                <div class="text-xs text-[var(--muted)]">Est. $${est.toFixed(0)} • ${items.length} item${items.length === 1 ? '' : 's'}</div>
+                <div class="w-full h-2 rounded-full bg-black/30 overflow-hidden"><div class="h-full accent-bg rounded-full" style="width:${pct}%"></div></div>
+              </button>`;
+          }).join('')
+        : '<div class="text-sm text-[var(--muted)] py-4">No upcoming holiday budgets in the next 90 days.</div>';
+
+      renderPeopleGrid();
+      renderHolidays();
+      renderCalendar();
+    }
+
+    // ================= PEOPLE =================
+    function setPeopleGroupFilter(group) {
+      peopleGroupFilter = group || 'ALL';
+      document.querySelectorAll('#people-group-pills button').forEach(btn => {
+        const active = btn.dataset.group === peopleGroupFilter;
+        btn.className = active
+          ? 'px-3 py-1.5 rounded-full font-medium accent-bg text-white cursor-pointer'
+          : 'px-3 py-1.5 rounded-full font-medium surface-2 cursor-pointer';
+      });
+      renderPeopleGrid();
+    }
+
+    function renderPeopleGrid() {
+      const q = (document.getElementById('people-search')?.value || '').trim().toLowerCase();
+      const filtered = state.people.filter(p => {
+        if (peopleGroupFilter !== 'ALL' && (p.group || 'Other') !== peopleGroupFilter) return false;
+        if (!q) return true;
+        return [p.name, p.group, (p.likes || []).join(' '), (p.wants || []).map(w => w.title).join(' '), p.notes].join(' ').toLowerCase().includes(q);
+      });
+      document.getElementById('people-grid').innerHTML = filtered.length
+        ? filtered.map(p => `
+            <button type="button" onclick="openPersonProfile('${esc(p.id)}')" class="card p-4 space-y-2.5 text-left hover:border-[var(--accent)] transition cursor-pointer w-full">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  ${renderAvatarHtml(p, 'w-10 h-10 text-xs')}
+                  <h3 class="font-semibold text-base truncate">${esc(p.name)}</h3>
+                </div>
+                <span class="text-xs font-medium px-2 py-0.5 rounded-full surface-2 shrink-0">${esc(p.group || 'Person')}</span>
+              </div>
+              <div class="text-xs text-[var(--muted)]">Birthday: <span class="text-[var(--text)]">${esc(p.birthday || '—')}</span> ${p.birthYear ? `(${esc(p.birthYear)})` : ''}</div>
+              <div class="text-xs"><span class="text-[var(--muted)]">Likes:</span> ${esc((p.likes || []).join(', ') || '—')}</div>
+              <div class="flex flex-wrap gap-2 pt-2 border-t border-[var(--border)] text-[11px] text-[var(--muted)]">
+                <span>🎁 ${(p.wants || []).length} want${(p.wants || []).length === 1 ? '' : 's'}</span>
+                <span>•</span>
+                <span>📜 ${(p.pastGifts || []).length} past gift${(p.pastGifts || []).length === 1 ? '' : 's'}</span>
+              </div>
+            </button>`).join('')
+        : '<div class="text-sm text-[var(--muted)]">No matching people found.</div>';
+    }
+
+    function addPerson() {
+      const name = document.getElementById('p-name').value.trim();
+      if (!name) { showToast('Please enter a name.'); return; }
+      state.people.push({
+        id: 'p_' + Date.now(),
+        name,
+        group: document.getElementById('p-group').value,
+        birthday: document.getElementById('p-bday').value.trim(),
+        birthYear: document.getElementById('p-year').value.trim(),
+        likes: document.getElementById('p-likes').value.split(',').map(s => s.trim()).filter(Boolean),
+        notes: document.getElementById('p-notes').value.trim(),
+        photoUrl: '',
+        wants: [],
+        pastGifts: []
+      });
+      closeModal('person-modal');
+      saveLocalAndSync();
+      showToast(`Added ${name}.`);
+    }
+
+    function openPersonProfile(id) {
+      currentProfilePersonId = id;
+      const p = state.people.find(x => x.id === id);
+      if (!p) return;
+      document.getElementById('prof-avatar').innerHTML = renderAvatarHtml(p, 'w-12 h-12 text-sm');
+      document.getElementById('prof-title').textContent = p.name;
+      document.getElementById('prof-subtitle').textContent = `${p.group || 'Person'} • Birthday: ${p.birthday || '—'}`;
+      document.getElementById('prof-name').value = p.name || '';
+      document.getElementById('prof-group').value = p.group || 'Other';
+      document.getElementById('prof-bday').value = p.birthday || '';
+      document.getElementById('prof-year').value = p.birthYear || '';
+      document.getElementById('prof-likes').value = (p.likes || []).join(', ');
+      document.getElementById('prof-notes').value = p.notes || '';
+      renderProfileLists(p);
+      openModal('profile-modal');
+    }
+
+    function renderProfileLists(p) {
+      document.getElementById('prof-wants-list').innerHTML = (p.wants || []).length
+        ? p.wants.map(w => `
+            <div class="card px-3 py-2 flex items-center justify-between text-xs">
+              <span>${esc(w.title)} <span class="text-[var(--muted)]">• Est. $${Number(w.estCost || 0).toFixed(0)}</span></span>
+              <button type="button" onclick="removeWant('${esc(w.id)}')" class="text-red-400 hover:underline cursor-pointer">Remove</button>
+            </div>`).join('')
+        : '<div class="text-xs text-[var(--muted)]">No specific wants saved yet.</div>';
+
+      document.getElementById('prof-past-list').innerHTML = (p.pastGifts || []).length
+        ? p.pastGifts.map(g => `
+            <div class="card px-3 py-2 flex items-center justify-between text-xs">
+              <span><strong>${esc(g.gift)}</strong> • ${esc(g.occasion || '—')} <span class="text-[var(--muted)]">($${Number(g.actualCost || 0).toFixed(0)})</span></span>
+              <button type="button" onclick="removePastGift('${esc(g.id)}')" class="text-red-400 hover:underline cursor-pointer">Remove</button>
+            </div>`).join('')
+        : '<div class="text-xs text-[var(--muted)]">No previously given gifts logged yet.</div>';
+    }
+
+    function saveCurrentPersonProfile() {
+      const p = state.people.find(x => x.id === currentProfilePersonId);
+      if (!p) return;
+      const newName = document.getElementById('prof-name').value.trim();
+      if (!newName) { showToast('Name cannot be empty.'); return; }
+      const oldName = p.name;
+      p.name = newName;
+      p.group = document.getElementById('prof-group').value;
+      p.birthday = document.getElementById('prof-bday').value.trim();
+      p.birthYear = document.getElementById('prof-year').value.trim();
+      p.likes = document.getElementById('prof-likes').value.split(',').map(s => s.trim()).filter(Boolean);
+      p.notes = document.getElementById('prof-notes').value.trim();
+      if (oldName !== newName) {
+        state.checklist.forEach(c => {
+          if (c.personName === oldName) c.personName = newName;
+          if (c.occasionName === `${oldName}'s Birthday`) c.occasionName = `${newName}'s Birthday`;
+        });
+      }
+      saveLocalAndSync();
+      openPersonProfile(p.id);
+      showToast('Profile saved.');
+    }
+
+    function deleteCurrentPerson() {
+      const p = state.people.find(x => x.id === currentProfilePersonId);
+      if (!p) return;
+      state.people = state.people.filter(x => x.id !== p.id);
+      closeModal('profile-modal');
+      saveLocalAndSync();
+      showToast(`Removed ${p.name}.`);
+    }
+
+    function handleProfilePhotoUpload(event) {
+      const file = event.target.files?.[0];
+      const p = state.people.find(x => x.id === currentProfilePersonId);
+      if (!file || !p) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          const max = 256;
+          const scale = Math.min(1, max / Math.max(img.width, img.height));
+          canvas.width = Math.round(img.width * scale);
+          canvas.height = Math.round(img.height * scale);
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          p.photoUrl = canvas.toDataURL('image/jpeg', 0.8);
+          saveLocalAndSync();
+          openPersonProfile(p.id);
+          showToast('Photo updated.');
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function removeProfilePhoto() {
+      const p = state.people.find(x => x.id === currentProfilePersonId);
+      if (!p) return;
+      p.photoUrl = '';
+      saveLocalAndSync();
+      openPersonProfile(p.id);
+      showToast('Photo removed.');
+    }
+
+    function addWantToCurrentPerson() {
+      const p = state.people.find(x => x.id === currentProfilePersonId);
+      const title = document.getElementById('prof-new-want').value.trim();
+      if (!p || !title) return;
+      p.wants.push({ id: 'w_' + Date.now(), title, estCost: parseFloat(document.getElementById('prof-new-want-cost').value || 0) });
+      document.getElementById('prof-new-want').value = '';
+      document.getElementById('prof-new-want-cost').value = '';
+      saveLocalAndSync();
+      renderProfileLists(p);
+    }
+    function removeWant(wid) {
+      const p = state.people.find(x => x.id === currentProfilePersonId);
+      if (!p) return;
+      p.wants = p.wants.filter(w => w.id !== wid);
+      saveLocalAndSync();
+      renderProfileLists(p);
+    }
+    function addPastGiftToCurrentPerson() {
+      const p = state.people.find(x => x.id === currentProfilePersonId);
+      const gift = document.getElementById('prof-new-past').value.trim();
+      if (!p || !gift) return;
+      p.pastGifts.unshift({
+        id: 'pg_' + Date.now(),
+        date: new Date().toISOString().slice(0, 10),
+        occasion: document.getElementById('prof-new-past-occ').value.trim() || 'Gift',
+        gift,
+        actualCost: parseFloat(document.getElementById('prof-new-past-cost').value || 0)
+      });
+      document.getElementById('prof-new-past').value = '';
+      document.getElementById('prof-new-past-occ').value = '';
+      document.getElementById('prof-new-past-cost').value = '';
+      saveLocalAndSync();
+      renderProfileLists(p);
+    }
+    function removePastGift(gid) {
+      const p = state.people.find(x => x.id === currentProfilePersonId);
+      if (!p) return;
+      p.pastGifts = p.pastGifts.filter(g => g.id !== gid);
+      saveLocalAndSync();
+      renderProfileLists(p);
+    }
+    function addQuickIdea() {
+      const pid = document.getElementById('i-person').value;
+      const title = document.getElementById('i-title').value.trim();
+      const p = state.people.find(x => x.id === pid);
+      if (!p || !title) { showToast('Pick a person and enter a gift idea.'); return; }
+      p.wants.push({ id: 'w_' + Date.now(), title, estCost: parseFloat(document.getElementById('i-cost').value || 0) });
+      closeModal('idea-modal');
+      saveLocalAndSync();
+      showToast(`Saved idea to ${p.name}'s profile.`);
+    }
+
+    // ================= CALENDAR =================
+    function shiftCalendarMonth(delta) {
+      calMonth += delta;
+      if (calMonth < 0) { calMonth = 11; calYear--; }
+      if (calMonth > 11) { calMonth = 0; calYear++; }
+      renderCalendar();
+    }
+    function jumpCalendarYear(y) { calYear = parseInt(y, 10) || calYear; renderCalendar(); }
+    function jumpCalendarToday() { const n = new Date(); calYear = n.getFullYear(); calMonth = n.getMonth(); renderCalendar(); }
+
+    function renderCalendar() {
+      const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+      document.getElementById('cal-month-label').textContent = `${monthNames[calMonth]} ${calYear}`;
+      const ySel = document.getElementById('cal-year-select');
+      const curY = new Date().getFullYear();
+      ySel.innerHTML = Array.from({ length: 7 }, (_, i) => curY - 1 + i).map(y => `<option value="${y}" ${y === calYear ? 'selected' : ''}>${y}</option>`).join('');
+
+      const firstDay = new Date(calYear, calMonth, 1).getDay();
+      const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+      const todayIso = new Date().toISOString().slice(0, 10);
+
+      const cells = [];
+      for (let i = 0; i < firstDay; i++) cells.push('<div class="min-h-[82px] rounded-lg opacity-20"></div>');
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const mm = String(calMonth + 1).padStart(2, '0');
+        const dd = String(d).padStart(2, '0');
+        const iso = `${calYear}-${mm}-${dd}`;
+        const isToday = iso === todayIso;
+
+        const bdays = state.people.filter(p => p.birthday === `${mm}-${dd}`);
+        const occs = state.occasions.filter(o => o.date === iso);
+        const rems = getRemindersForDate(iso);
+
+        const pills = [
+          ...bdays.map(p => `<div class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 truncate">🎂 ${esc(p.name)}</div>`),
+          ...occs.map(o => `<div class="text-[10px] px-1.5 py-0.5 rounded accent-bg text-white truncate">🎁 ${esc(o.name)}</div>`),
+          ...rems.map(r => `<div class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 truncate">🔔 ${esc(r.eventName)}</div>`)
+        ].join('');
+
+        cells.push(`
+          <div
+            data-date="${iso}"
+            onclick="openCalendarDayModal(${calYear}, ${calMonth}, ${d})"
+            class="min-h-[82px] p-1.5 rounded-lg surface-2 hover:border-[var(--accent)] transition cursor-pointer flex flex-col gap-1 ${isToday ? 'ring-2 ring-[var(--accent)]' : ''}"
+          >
+            <div class="text-xs font-semibold ${isToday ? 'accent-text' : 'text-[var(--muted)]'}">${d}</div>
+            ${pills}
+          </div>
+        `);
+      }
+      document.getElementById('cal-grid').innerHTML = cells.join('');
+    }
+
+    function getRemindersForDate(iso) {
+      const target = new Date(iso + 'T00:00:00');
+      const rems = [];
+      state.occasions.forEach(o => {
+        if (!o.date) return;
+        const lead = Number.isFinite(Number(o.leadDays)) ? Number(o.leadDays) : 14;
+        const od = new Date(o.date + 'T00:00:00');
+        const diff = Math.round((od - target) / 86400000);
+        if (diff === lead) rems.push({ eventName: o.name, date: o.date, leadDays: lead });
+      });
+      state.people.forEach(p => {
+        if (!p.birthday) return;
+        const [pm, pd] = p.birthday.split('-').map(n => parseInt(n, 10));
+        if (!pm || !pd) return;
+        const bd = new Date(target.getFullYear(), pm - 1, pd);
+        const diff = Math.round((bd - target) / 86400000);
+        if (diff === 14) rems.push({ eventName: `${p.name}'s Birthday`, date: `${target.getFullYear()}-${p.birthday}`, leadDays: 14 });
+      });
+      return rems;
+    }
+
+    function openCalendarDayModal(year, monthIndex, day) {
+      const mm = String(monthIndex + 1).padStart(2, '0');
+      const dd = String(day).padStart(2, '0');
+      const iso = `${year}-${mm}-${dd}`;
+      const label = new Date(year, monthIndex, day).toLocaleDateString(undefined, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' });
+      document.getElementById('cal-modal-date-label').textContent = label;
+      document.getElementById('cal-modal-add-btn').onclick = () => {
+        closeModal('calendar-day-modal');
+        openModal('occasion-modal', { date: iso });
+      };
+
+      const bdays = state.people.filter(p => p.birthday === `${mm}-${dd}`);
+      const occs = state.occasions.filter(o => o.date === iso);
+      const rems = getRemindersForDate(iso);
+
+      const parts = [];
+      bdays.forEach(p => {
+        const eventName = `${p.name}'s Birthday`;
+        parts.push(`
+          <div class="surface-2 p-3 space-y-1.5 border-l-4 border-sky-400">
+            <div class="flex items-center justify-between gap-2">
+              <button type="button" onclick="goToChecklistForEvent('${escJs(eventName)}')" class="font-semibold text-sm hover:underline cursor-pointer text-left">🎂 ${esc(eventName)}</button>
+              <button type="button" onclick="closeModal('calendar-day-modal'); openPersonProfile('${esc(p.id)}')" class="text-[11px] underline text-[var(--muted)] hover:text-[var(--text)] cursor-pointer">View Profile &rarr;</button>
+            </div>
+            <div class="text-xs text-[var(--muted)]">Likes: ${esc((p.likes || []).join(', ') || '—')} • <button type="button" onclick="goToChecklistForEvent('${escJs(eventName)}')" class="underline accent-text cursor-pointer">Go to checklist &rarr;</button></div>
+          </div>
+        `);
+      });
+      occs.forEach(o => {
+        const items = state.checklist.filter(c => c.occasionName === o.name);
+        parts.push(`
+          <div class="surface-2 p-3 space-y-1.5 border-l-4" style="border-left-color:var(--accent);">
+            <div class="flex items-center justify-between gap-2">
+              <button type="button" onclick="goToChecklistForEvent('${escJs(o.name)}')" class="font-semibold text-sm hover:underline cursor-pointer text-left">🎁 ${esc(o.name)}</button>
+              <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="closeModal('calendar-day-modal'); openEditOccasion('${esc(o.id)}')" class="text-[11px] underline text-[var(--muted)] hover:text-[var(--text)] cursor-pointer">Edit</button>
+                <span class="text-[10px] px-2 py-0.5 rounded-full surface-2">${esc(o.type || 'Holiday')} • ${o.leadDays ?? 14}d lead</span>
+              </div>
+            </div>
+            <div class="text-xs text-[var(--muted)]">Budget: $${Number(o.budget || 0).toFixed(0)} • ${items.length} item${items.length === 1 ? '' : 's'} • <button type="button" onclick="goToChecklistForEvent('${escJs(o.name)}')" class="underline accent-text cursor-pointer">Go to checklist &rarr;</button></div>
+          </div>
+        `);
+      });
+      rems.forEach(r => {
+        parts.push(`
+          <div class="surface-2 p-3 space-y-1 border-l-4 border-amber-400">
+            <button type="button" onclick="goToChecklistForEvent('${escJs(r.eventName)}')" class="font-semibold text-sm hover:underline cursor-pointer text-left">🔔 Reminder: ${esc(r.eventName)} (${r.leadDays}d out)</button>
+            <div class="text-xs text-[var(--muted)]">Event date: ${esc(r.date)} • <button type="button" onclick="goToChecklistForEvent('${escJs(r.eventName)}')" class="underline accent-text cursor-pointer">Go to checklist &rarr;</button></div>
+          </div>
+        `);
+      });
+
+      document.getElementById('cal-modal-body').innerHTML = parts.length
+        ? parts.join('')
+        : '<div class="text-sm text-[var(--muted)] py-3">No birthdays, occasions, or reminders on this day.</div>';
+
+      const modal = document.getElementById('calendar-day-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    // ================= HOLIDAYS & CHECKLISTS =================
+    function toggleChecklistWindow() {
+      checklistWindowMode = checklistWindowMode === 'NEXT90' ? 'ALL' : 'NEXT90';
+      document.getElementById('window-toggle-btn').textContent = checklistWindowMode === 'NEXT90' ? 'Next 90 Days (Auto-Synced)' : 'Showing All Events';
+      renderHolidays();
+    }
+
+    function restoreDefaultHolidays() {
+      const defaults = buildDefaultHolidays(2027);
+      let added = 0;
+      defaults.forEach(dh => {
+        if (!state.occasions.some(o => o.name === dh.name)) {
+          state.occasions.push(dh);
+          added++;
+        }
+      });
+      saveLocalAndSync();
+      showToast(added > 0 ? `Restored ${added} default holiday${added === 1 ? '' : 's'}.` : 'All default holidays are already present.');
+    }
+
+    function renderHolidays() {
+      const upcoming = getUpcomingEvents(90);
+      const occSel = document.getElementById('occasion-filter');
+      const prev = occSel.value || 'ALL_EVENTS';
+      const names = Array.from(new Set([
+        ...upcoming.map(e => e.label),
+        ...state.occasions.map(o => o.name),
+        ...state.checklist.map(c => c.occasionName)
+      ]));
+      occSel.innerHTML = '<option value="ALL_EVENTS">All Events</option>' + names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+      if ([...occSel.options].some(o => o.value === prev)) occSel.value = prev;
+
+      let combinedRows = [...state.checklist];
+      if (checklistWindowMode === 'NEXT90') {
+        upcoming.forEach(ev => {
+          if (!state.checklist.some(c => c.occasionName === ev.label)) {
+            combinedRows.push({ isPlaceholder: true, occasionName: ev.label, personName: ev.personName });
+          }
+        });
+      }
+      if (occSel.value !== 'ALL_EVENTS') {
+        combinedRows = combinedRows.filter(c => c.occasionName === occSel.value);
+      }
+
+      const selectedOccObj = state.occasions.find(o => o.name === occSel.value);
+      const editOccBtn = document.getElementById('edit-occasion-btn');
+      if (editOccBtn) editOccBtn.classList.toggle('hidden', !selectedOccObj);
+
+      document.getElementById('checklist-body').innerHTML = combinedRows.length
+        ? combinedRows.map(c => {
+            if (c.isPlaceholder) {
+              const personArg = c.personName !== '—' ? c.personName : '';
+              return `
+                <tr class="hover:bg-white/5 transition bg-white/[0.02]">
+                  <td class="p-3.5 font-medium">${esc(c.occasionName)} <span class="text-[10px] px-1.5 py-0.5 rounded surface-2 text-[var(--muted)] ml-1">Upcoming</span></td>
+                  <td class="p-3.5 text-[var(--muted)]">${esc(c.personName)}</td>
+                  <td class="p-3.5 text-xs italic text-[var(--muted)]">No gift added yet</td>
+                  <td class="p-3.5 text-[var(--muted)]">—</td>
+                  <td class="p-3.5 text-[var(--muted)]">—</td>
+                  <td class="p-3.5 text-center"><input type="checkbox" disabled class="opacity-40 cursor-not-allowed" /></td>
+                  <td class="p-3.5 text-center"><input type="checkbox" disabled class="opacity-40 cursor-not-allowed" /></td>
+                  <td class="p-3.5 text-right">
+                    <button type="button" onclick="openAddGiftForEvent('${escJs(c.occasionName)}', '${escJs(personArg)}')" class="text-xs font-medium px-2.5 py-1 rounded-lg accent-bg text-white hover:opacity-90 cursor-pointer">+ Add Gift</button>
+                  </td>
+                </tr>`;
+            }
+            return `
+              <tr class="hover:bg-white/5 transition">
+                <td class="p-3.5">${esc(c.occasionName)}</td>
+                <td class="p-3.5 font-medium">${esc(c.personName)}</td>
+                <td class="p-3.5">${esc(c.gift)}</td>
+                <td class="p-3.5">$${Number(c.estCost || 0).toFixed(2)}</td>
+                <td class="p-3.5">$${Number(c.actualCost || 0).toFixed(2)}</td>
+                <td class="p-3.5 text-center"><input type="checkbox" ${c.bought ? 'checked' : ''} onchange="toggleFlag('${esc(c.id)}', 'bought', this.checked)" /></td>
+                <td class="p-3.5 text-center"><input type="checkbox" ${c.given ? 'checked' : ''} onchange="toggleFlag('${esc(c.id)}', 'given', this.checked)" /></td>
+                <td class="p-3.5 text-right space-x-2">
+                  <button type="button" onclick="openEditChecklistItem('${esc(c.id)}')" class="text-xs accent-text hover:underline cursor-pointer">Edit</button>
+                  <button type="button" onclick="deleteChecklistItem('${esc(c.id)}')" class="text-xs text-red-400 hover:underline cursor-pointer">Remove</button>
+                </td>
+              </tr>`;
+          }).join('')
+        : '<tr><td colspan="8" class="p-6 text-center text-sm text-[var(--muted)]">No gifts or upcoming events in this filter.</td></tr>';
+
+      const footEl = document.getElementById('checklist-foot');
+      if (footEl) {
+        const realFiltered = combinedRows.filter(c => !c.isPlaceholder);
+        const totalEst = realFiltered.reduce((s, c) => s + Number(c.estCost || 0), 0);
+        const totalAct = realFiltered.reduce((s, c) => s + Number(c.actualCost || 0), 0);
+        const budget = selectedOccObj ? Number(selectedOccObj.budget || 0) : 0;
+        const remaining = budget > 0 ? budget - totalAct : 0;
+        footEl.innerHTML = realFiltered.length ? `
+          <tr>
+            <td colspan="3" class="p-3.5 text-[var(--muted)]">Totals (${realFiltered.length} item${realFiltered.length === 1 ? '' : 's'})${budget > 0 ? ` • Budget: $${budget.toFixed(2)} • Remaining: <span class="${remaining < 0 ? 'text-red-400' : 'text-emerald-400'}">$${remaining.toFixed(2)}</span>` : ''}</td>
+            <td class="p-3.5">$${totalEst.toFixed(2)}</td>
+            <td class="p-3.5">$${totalAct.toFixed(2)}</td>
+            <td colspan="3" class="p-3.5"></td>
+          </tr>` : '';
+      }
+    }
+
+    function openAddGiftForEvent(occasionName, personName) {
+      openModal('checklist-modal', { occasionName, personName });
+    }
+
+    function openEditOccasion(id) {
+      const o = state.occasions.find(item => item.id === id);
+      if (!o) return;
+      openModal('occasion-modal', { editId: o.id });
+      document.getElementById('o-name').value = o.name || '';
+      document.getElementById('o-type').value = o.type === 'Birthday' ? 'Birthday' : 'Holiday';
+      document.getElementById('o-date').value = o.date || '';
+      document.getElementById('o-budget').value = o.budget || '';
+      document.getElementById('o-lead').value = Number.isFinite(Number(o.leadDays)) ? o.leadDays : 14;
+    }
+
+    function openEditSelectedOccasion() {
+      const selName = document.getElementById('occasion-filter')?.value;
+      const o = state.occasions.find(item => item.name === selName);
+      if (o) openEditOccasion(o.id);
+    }
+
+    function saveOccasionModal() {
+      const editId = document.getElementById('o-edit-id').value;
+      const name = document.getElementById('o-name').value.trim();
+      if (!name) { showToast('Please enter an occasion name.'); return; }
+      const leadRaw = parseInt(document.getElementById('o-lead').value, 10);
+      const data = {
+        name,
+        type: document.getElementById('o-type').value === 'Birthday' ? 'Birthday' : 'Holiday',
+        date: document.getElementById('o-date').value,
+        budget: parseFloat(document.getElementById('o-budget').value || 0),
+        leadDays: Number.isFinite(leadRaw) && leadRaw >= 0 ? leadRaw : 14
+      };
+      if (editId) {
+        const o = state.occasions.find(item => item.id === editId);
+        if (o) {
+          const oldName = o.name;
+          Object.assign(o, data);
+          if (oldName !== name) state.checklist.forEach(c => { if (c.occasionName === oldName) c.occasionName = name; });
+          showToast(`Updated ${name}.`);
+        }
+      } else {
+        state.occasions.push({ id: 'o_' + Date.now(), ...data, notes: '' });
+        showToast(`Added ${name}.`);
+      }
+      closeModal('occasion-modal');
+      saveLocalAndSync();
+    }
+
+    function deleteEditingOccasion() {
+      const editId = document.getElementById('o-edit-id').value;
+      const o = state.occasions.find(item => item.id === editId);
+      if (!o) return;
+      state.occasions = state.occasions.filter(item => item.id !== editId);
+      closeModal('occasion-modal');
+      saveLocalAndSync();
+      showToast(`Deleted ${o.name}.`);
+    }
+
+    function openEditChecklistItem(id) {
+      const item = state.checklist.find(c => c.id === id);
+      if (!item) return;
+      openModal('checklist-modal', { editId: item.id, occasionName: item.occasionName, personName: item.personName });
+      document.getElementById('c-gift').value = item.gift || '';
+      document.getElementById('c-est').value = item.estCost || '';
+      document.getElementById('c-actual').value = item.actualCost || '';
+    }
+
+    function saveChecklistModal() {
+      const editId = document.getElementById('c-edit-id').value;
+      const occasionName = document.getElementById('c-occasion').value;
+      const personName = document.getElementById('c-person').value;
+      const gift = document.getElementById('c-gift').value.trim();
+      const estCost = parseFloat(document.getElementById('c-est').value || 0);
+      const actualCost = parseFloat(document.getElementById('c-actual').value || 0);
+      const warnEl = document.getElementById('c-dup-warning');
+
+      if (!gift) { showToast('Please enter a gift description.'); return; }
+      const isDup = state.checklist.some(c =>
+        c.id !== editId &&
+        String(c.personName || '').trim().toLowerCase() === personName.toLowerCase() &&
+        String(c.occasionName || '').trim().toLowerCase() === occasionName.toLowerCase() &&
+        String(c.gift || '').trim().toLowerCase() === gift.toLowerCase()
+      );
+      if (isDup) {
+        warnEl.classList.remove('hidden');
+        showToast('Duplicate gift blocked for this person & occasion.');
+        return;
+      }
+      warnEl.classList.add('hidden');
+
+      if (editId) {
+        const item = state.checklist.find(c => c.id === editId);
+        if (item) {
+          item.occasionName = occasionName;
+          item.personName = personName;
+          item.gift = gift;
+          item.estCost = estCost;
+          item.actualCost = actualCost;
+          if (item.given) {
+            const person = state.people.find(p => p.name === personName);
+            const pg = person?.pastGifts?.find(g => g.checklistItemId === item.id);
+            if (pg) { pg.occasion = occasionName; pg.gift = gift; pg.actualCost = actualCost || estCost; }
+          }
+          showToast('Updated checklist gift.');
+        }
+      } else {
+        state.checklist.push({ id: 'c_' + Date.now(), occasionName, personName, gift, estCost, actualCost, bought: false, given: false });
+        showToast('Added gift to checklist.');
+      }
+      closeModal('checklist-modal');
+      saveLocalAndSync();
+    }
+
+    function toggleFlag(id, field, val) {
+      const item = state.checklist.find(c => c.id === id);
+      if (!item) return;
+      item[field] = val;
+      if (field === 'given') {
+        const person = state.people.find(p => p.name === item.personName);
+        if (person) {
+          if (val) {
+            if (!person.pastGifts.some(g => g.checklistItemId === item.id)) {
+              person.pastGifts.unshift({
+                id: 'pg_' + Date.now(),
+                checklistItemId: item.id,
+                date: new Date().toISOString().slice(0, 10),
+                occasion: item.occasionName,
+                gift: item.gift,
+                actualCost: Number(item.actualCost || item.estCost || 0)
+              });
+              showToast(`Logged "${item.gift}" in ${person.name}'s past gifts.`);
+            }
+          } else {
+            person.pastGifts = person.pastGifts.filter(g => g.checklistItemId !== item.id);
+            showToast(`Removed "${item.gift}" from ${person.name}'s past gifts.`);
+          }
+        }
+      }
+      saveLocalAndSync();
+    }
+
+    function deleteChecklistItem(id) {
+      state.checklist = state.checklist.filter(c => c.id !== id);
+      saveLocalAndSync();
+      showToast('Removed checklist item.');
+    }
+
+    // ================= JSON BACKUP =================
+    function exportStateJson() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `my-gifts-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Exported JSON backup.');
+    }
+    function importStateJson(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          state = normalizeState(JSON.parse(e.target.result));
+          saveLocalAndSync();
+          showToast('Imported JSON backup successfully.');
+        } catch (err) {
+          showToast('Invalid JSON file: ' + err.message);
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    // Boot App
+    loadTheme();
+    renderAll();
+    loadFromSheet();
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>
