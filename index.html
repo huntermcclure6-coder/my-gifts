@@ -142,24 +142,30 @@
             <h2 id="cal-month-label" class="text-lg font-semibold">Month Year</h2>
             <select id="cal-year-select" onchange="jumpCalendarYear(this.value)" class="px-2.5 py-1 rounded-lg text-sm surface-2 cursor-pointer"></select>
           </div>
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="shiftCalendarMonth(-1)" class="px-3 py-1.5 rounded-lg text-sm surface-2 hover:opacity-90 cursor-pointer">&larr; Prev</button>
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex rounded-lg overflow-hidden border border-[var(--border)] text-xs font-medium">
+              <button type="button" id="cal-mode-month" onclick="setCalendarViewMode('month')" class="px-3 py-1.5 accent-bg text-white cursor-pointer">Month</button>
+              <button type="button" id="cal-mode-year" onclick="setCalendarViewMode('year')" class="px-3 py-1.5 surface-2 border-0 rounded-none cursor-pointer">Year</button>
+            </div>
+            <button type="button" id="cal-prev-btn" onclick="shiftCalendarMonth(-1)" class="px-3 py-1.5 rounded-lg text-sm surface-2 hover:opacity-90 cursor-pointer">&larr; Prev</button>
             <button type="button" onclick="jumpCalendarToday()" class="px-3 py-1.5 rounded-lg text-sm accent-bg text-white hover:opacity-90 cursor-pointer">Today</button>
-            <button type="button" onclick="shiftCalendarMonth(1)" class="px-3 py-1.5 rounded-lg text-sm surface-2 hover:opacity-90 cursor-pointer">Next &rarr;</button>
+            <button type="button" id="cal-next-btn" onclick="shiftCalendarMonth(1)" class="px-3 py-1.5 rounded-lg text-sm surface-2 hover:opacity-90 cursor-pointer">Next &rarr;</button>
           </div>
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
           <div class="flex flex-wrap items-center gap-3">
             <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>Birthday</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span>Anniversary</span>
             <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full accent-bg"></span>Holiday / Occasion</span>
             <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>Reminder Lead</span>
           </div>
           <span>Click any day or event for details</span>
         </div>
-        <div class="grid grid-cols-7 gap-1.5 text-center text-xs font-medium text-[var(--muted)]">
+        <div id="cal-weekdays" class="grid grid-cols-7 gap-1.5 text-center text-xs font-medium text-[var(--muted)]">
           <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
         </div>
         <div id="cal-grid" class="grid grid-cols-7 gap-1.5"></div>
+        <div id="cal-year-grid" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3"></div>
       </div>
     </section>
 
@@ -417,6 +423,15 @@
         </div>
       </div>
 
+      <!-- Linked Anniversaries -->
+      <div class="surface-2 p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h4 class="font-semibold text-sm">💍 Anniversaries</h4>
+          <button type="button" onclick="openAddAnniversaryForCurrentPerson()" class="px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-200 hover:bg-rose-500/30 text-xs font-medium cursor-pointer">+ Add Anniversary</button>
+        </div>
+        <div id="prof-anniv-list" class="space-y-2"></div>
+      </div>
+
       <!-- Previously Given Gifts -->
       <div class="surface-2 p-4 space-y-3">
         <h4 class="font-semibold text-sm">Previously Given Gifts</h4>
@@ -446,14 +461,22 @@
       <div class="grid grid-cols-2 gap-2">
         <div>
           <label class="text-xs text-[var(--muted)] block mb-1">Type</label>
-          <select id="o-type" class="w-full p-2.5 rounded surface-2 text-sm">
+          <select id="o-type" onchange="toggleOccasionLinkedPeople()" class="w-full p-2.5 rounded surface-2 text-sm">
             <option value="Holiday">Holiday</option>
             <option value="Birthday">Birthday</option>
+            <option value="Anniversary">Anniversary</option>
           </select>
         </div>
         <div>
           <label class="text-xs text-[var(--muted)] block mb-1">Date</label>
           <input id="o-date" type="date" class="w-full p-2.5 rounded surface-2 text-sm" />
+        </div>
+      </div>
+      <div id="o-linked-people-wrap" class="hidden surface-2 p-3 space-y-2">
+        <div class="text-xs font-medium text-[var(--muted)]">Link Anniversary to 1–2 People (optional)</div>
+        <div class="grid grid-cols-2 gap-2">
+          <select id="o-person-1" class="w-full p-2 rounded card text-sm"></select>
+          <select id="o-person-2" class="w-full p-2 rounded card text-sm"></select>
         </div>
       </div>
       <div class="grid grid-cols-2 gap-2">
@@ -618,18 +641,15 @@
     let peopleGroupFilter = 'ALL';
     let calYear = new Date().getFullYear();
     let calMonth = new Date().getMonth();
+    let calViewMode = 'month';
     let toastTimer = null;
 
     // ================= HELPERS =================
     function normalizeBirthday(raw) {
       const s = String(raw || '').trim();
       if (!s) return '';
-      // Match MM/DD, MM-DD, M/D, M-D
-      let m = s.match(/^(\d{1,2})\s*[\/\-]\s*(\d{1,2})$/);
-      if (!m) {
-        // Match compact MMDD (e.g., 1023)
-        m = s.match(/^(\d{2})(\d{2})$/);
-      }
+      if (/^\d{4}$/.test(s)) return `${s.slice(0, 2)}-${s.slice(2, 4)}`;
+      const m = s.match(/^(\d{1,2})\s*[\/\-]\s*(\d{1,2})$/);
       if (!m) return s;
       const month = parseInt(m[1], 10);
       const day = parseInt(m[2], 10);
@@ -865,16 +885,37 @@
         document.getElementById('o-edit-id').value = preset.editId || '';
         document.getElementById('occasion-modal-title').textContent = preset.editId ? 'Edit Occasion' : 'Add Occasion';
         document.getElementById('o-delete-btn').classList.toggle('hidden', !preset.editId);
+        populateOccasionPeopleSelects(preset.linkedPersonIds || []);
         if (!preset.editId) {
-          document.getElementById('o-name').value = '';
-          document.getElementById('o-type').value = 'Holiday';
+          document.getElementById('o-name').value = preset.name || '';
+          document.getElementById('o-type').value = preset.type || 'Holiday';
           document.getElementById('o-date').value = preset.date || '';
           document.getElementById('o-budget').value = '';
           document.getElementById('o-lead').value = '14';
         }
+        toggleOccasionLinkedPeople();
       }
       const el = document.getElementById(id);
       if (el) { el.classList.remove('hidden'); el.classList.add('flex'); }
+    }
+
+    function populateOccasionPeopleSelects(selectedIds = []) {
+      const opts = '<option value="">— None —</option>' + state.people.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+      const s1 = document.getElementById('o-person-1');
+      const s2 = document.getElementById('o-person-2');
+      if (s1) { s1.innerHTML = opts; s1.value = selectedIds[0] || ''; }
+      if (s2) { s2.innerHTML = opts; s2.value = selectedIds[1] || ''; }
+    }
+
+    function toggleOccasionLinkedPeople() {
+      const wrap = document.getElementById('o-linked-people-wrap');
+      const type = document.getElementById('o-type')?.value;
+      if (wrap) wrap.classList.toggle('hidden', type !== 'Anniversary');
+    }
+
+    function getLinkedPeopleForOccasion(o) {
+      if (!o || !Array.isArray(o.linkedPersonIds)) return [];
+      return o.linkedPersonIds.map(id => state.people.find(p => p.id === id)).filter(Boolean);
     }
 
     function closeModal(id) {
@@ -882,35 +923,53 @@
       if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
     }
 
+    function daysUntilDate(dateStr) {
+      if (!dateStr) return 9999;
+      const parts = String(dateStr).split('-');
+      if (parts.length !== 3) return 9999;
+      const now = new Date(); now.setHours(0, 0, 0, 0);
+      const target = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+      target.setHours(0, 0, 0, 0);
+      return Math.round((target - now) / 86400000);
+    }
+
     function daysUntilBirthday(mmdd) {
       const norm = normalizeBirthday(mmdd);
-      const parts = String(norm || '').split('-');
-      if (parts.length !== 2) return 999;
+      if (!norm) return 9999;
+      const parts = norm.split('-');
+      if (parts.length !== 2) return 9999;
+      const m = parseInt(parts[0], 10);
+      const d = parseInt(parts[1], 10);
+      if (!m || !d) return 9999;
       const now = new Date(); now.setHours(0, 0, 0, 0);
-      let dt = new Date(now.getFullYear(), parseInt(parts[0], 10) - 1, parseInt(parts[1], 10));
-      if (dt < now) dt = new Date(now.getFullYear() + 1, parseInt(parts[0], 10) - 1, parseInt(parts[1], 10));
-      return Math.round((dt - now) / 86400000);
+      let next = new Date(now.getFullYear(), m - 1, d);
+      if (next < now) next = new Date(now.getFullYear() + 1, m - 1, d);
+      return Math.round((next - now) / 86400000);
     }
-    function daysUntilDate(iso) {
-      if (!iso) return 999;
-      const now = new Date(); now.setHours(0, 0, 0, 0);
-      const dt = new Date(iso + 'T00:00:00');
-      return Math.round((dt - now) / 86400000);
-    }
+
     function getUpcomingEvents(maxDays = 90) {
       const events = [];
       state.people.forEach(p => {
         if (!p.birthday) return;
         const d = daysUntilBirthday(p.birthday);
         if (d >= 0 && d <= maxDays) {
-          events.push({ days: d, label: `${p.name}'s Birthday`, personName: p.name, type: 'Birthday', sub: p.birthday, lead: 14 });
+          events.push({
+            days: d,
+            label: `${p.name}'s Birthday`,
+            personName: p.name,
+            type: 'Birthday',
+            sub: formatBirthdayDisplay(p) || p.birthday,
+            lead: 14,
+            budget: 0
+          });
         }
       });
       state.occasions.forEach(o => {
         if (!o.date) return;
         const d = daysUntilDate(o.date);
         if (d >= 0 && d <= maxDays) {
-          events.push({ days: d, label: o.name, personName: '—', type: o.type || 'Holiday', sub: o.date, lead: Number.isFinite(Number(o.leadDays)) ? Number(o.leadDays) : 14, budget: Number(o.budget || 0) });
+          const linkedNames = getLinkedPeopleForOccasion(o).map(p => p.name).join(' & ');
+          events.push({ days: d, label: o.name, personName: linkedNames || '—', type: o.type || 'Holiday', sub: o.date, lead: Number.isFinite(Number(o.leadDays)) ? Number(o.leadDays) : 14, budget: Number(o.budget || 0) });
         }
       });
       return events.sort((a, b) => a.days - b.days);
@@ -1073,7 +1132,7 @@
       currentProfilePersonId = id;
       const p = state.people.find(x => x.id === id);
       if (!p) return;
-      document.getElementById('prof-avatar').innerHTML = renderAvatarHtml(p, 'w-12 h-12 text-sm');
+      document.getElementById('prof-avatar').innerHTML = renderAvatarHtml(p, 'w-20 h-20 text-xl');
       document.getElementById('prof-title').textContent = p.name;
       document.getElementById('prof-subtitle').textContent = `${p.group || 'Person'} • Birthday: ${formatBirthdayDisplay(p) || '—'}`;
       document.getElementById('prof-name').value = p.name || '';
@@ -1085,6 +1144,17 @@
       openModal('profile-modal');
     }
 
+    function openAddAnniversaryForCurrentPerson() {
+      const p = state.people.find(x => x.id === currentProfilePersonId);
+      if (!p) return;
+      closeModal('profile-modal');
+      openModal('occasion-modal', {
+        type: 'Anniversary',
+        name: `${p.name}'s Anniversary`,
+        linkedPersonIds: [p.id]
+      });
+    }
+
     function renderProfileLists(p) {
       document.getElementById('prof-wants-list').innerHTML = (p.wants || []).length
         ? p.wants.map(w => `
@@ -1093,6 +1163,18 @@
               <button type="button" onclick="removeWant('${esc(w.id)}')" class="text-red-400 hover:underline cursor-pointer">Remove</button>
             </div>`).join('')
         : '<div class="text-xs text-[var(--muted)]">No specific wants saved yet.</div>';
+
+      const annivListEl = document.getElementById('prof-anniv-list');
+      if (annivListEl) {
+        const linkedAnnivs = state.occasions.filter(o => o.type === 'Anniversary' && Array.isArray(o.linkedPersonIds) && o.linkedPersonIds.includes(p.id));
+        annivListEl.innerHTML = linkedAnnivs.length
+          ? linkedAnnivs.map(o => `
+              <div class="card px-3 py-2 flex items-center justify-between text-xs">
+                <span><strong>${esc(o.name)}</strong> <span class="text-[var(--muted)]">• ${esc(o.date || 'No date')}</span></span>
+                <button type="button" onclick="closeModal('profile-modal'); openEditOccasion('${esc(o.id)}')" class="text-rose-300 hover:underline cursor-pointer">Edit</button>
+              </div>`).join('')
+          : '<div class="text-xs text-[var(--muted)]">No anniversaries linked yet.</div>';
+      }
 
       document.getElementById('prof-past-list').innerHTML = (p.pastGifts || []).length
         ? p.pastGifts.map(g => `
@@ -1222,7 +1304,23 @@
     }
 
     // ================= CALENDAR =================
+    function setCalendarViewMode(mode) {
+      calViewMode = mode === 'year' ? 'year' : 'month';
+      const mBtn = document.getElementById('cal-mode-month');
+      const yBtn = document.getElementById('cal-mode-year');
+      if (mBtn && yBtn) {
+        mBtn.className = calViewMode === 'month' ? 'px-3 py-1.5 accent-bg text-white cursor-pointer' : 'px-3 py-1.5 surface-2 border-0 rounded-none cursor-pointer';
+        yBtn.className = calViewMode === 'year' ? 'px-3 py-1.5 accent-bg text-white cursor-pointer' : 'px-3 py-1.5 surface-2 border-0 rounded-none cursor-pointer';
+      }
+      renderCalendar();
+    }
+
     function shiftCalendarMonth(delta) {
+      if (calViewMode === 'year') {
+        calYear += delta;
+        renderCalendar();
+        return;
+      }
       calMonth += delta;
       if (calMonth < 0) { calMonth = 11; calYear--; }
       if (calMonth > 11) { calMonth = 0; calYear++; }
@@ -1233,14 +1331,74 @@
 
     function renderCalendar() {
       const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-      document.getElementById('cal-month-label').textContent = `${monthNames[calMonth]} ${calYear}`;
       const ySel = document.getElementById('cal-year-select');
       const curY = new Date().getFullYear();
       ySel.innerHTML = Array.from({ length: 7 }, (_, i) => curY - 1 + i).map(y => `<option value="${y}" ${y === calYear ? 'selected' : ''}>${y}</option>`).join('');
 
+      const weekdaysEl = document.getElementById('cal-weekdays');
+      const gridEl = document.getElementById('cal-grid');
+      const yearGridEl = document.getElementById('cal-year-grid');
+      const todayIso = new Date().toISOString().slice(0, 10);
+
+      if (calViewMode === 'year') {
+        document.getElementById('cal-month-label').textContent = `${calYear} Overview`;
+        if (weekdaysEl) weekdaysEl.classList.add('hidden');
+        if (gridEl) gridEl.classList.add('hidden');
+        if (yearGridEl) {
+          yearGridEl.classList.remove('hidden');
+          yearGridEl.innerHTML = monthNames.map((mName, mIdx) => {
+            const first = new Date(calYear, mIdx, 1).getDay();
+            const days = new Date(calYear, mIdx + 1, 0).getDate();
+            const miniCells = [];
+            for (let i = 0; i < first; i++) miniCells.push('<div></div>');
+            for (let d = 1; d <= days; d++) {
+              const mm = String(mIdx + 1).padStart(2, '0');
+              const dd = String(d).padStart(2, '0');
+              const iso = `${calYear}-${mm}-${dd}`;
+              const bdays = state.people.filter(p => normalizeBirthday(p.birthday) === `${mm}-${dd}`);
+              const hasBday = bdays.length > 0;
+              const occs = state.occasions.filter(o => o.date === iso);
+              const hasAnniv = occs.some(o => o.type === 'Anniversary');
+              const hasHol = occs.some(o => o.type !== 'Anniversary');
+              const isToday = iso === todayIso;
+              const tooltipParts = [
+                ...bdays.map(p => `🎂 ${p.name}'s Birthday`),
+                ...occs.map(o => `${o.type === 'Anniversary' ? '💍' : '🎁'} ${o.name}`)
+              ];
+              const tooltipAttr = tooltipParts.length ? `title="${esc(tooltipParts.join(' • '))}"` : '';
+              const dots = [
+                hasBday ? '<span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>' : '',
+                hasAnniv ? '<span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>' : '',
+                hasHol ? '<span class="w-1.5 h-1.5 rounded-full accent-bg"></span>' : ''
+              ].join('');
+              miniCells.push(`
+                <button type="button" ${tooltipAttr} onclick="openCalendarDayModal(${calYear}, ${mIdx}, ${d})" class="py-1 rounded hover:bg-white/10 transition flex flex-col items-center justify-center gap-0.5 cursor-pointer ${isToday ? 'ring-1 ring-[var(--accent)] font-bold accent-text' : ''}">
+                  <span class="text-[11px] leading-none">${d}</span>
+                  <span class="flex gap-0.5 h-1.5">${dots}</span>
+                </button>
+              `);
+            }
+            return `
+              <div class="surface-2 p-2.5 space-y-2">
+                <button type="button" onclick="calMonth=${mIdx}; setCalendarViewMode('month')" class="text-xs font-semibold hover:underline accent-text cursor-pointer">${mName}</button>
+                <div class="grid grid-cols-7 gap-0.5 text-center text-[9px] text-[var(--muted)]">
+                  <div>S</div><div>M</div><div>T</div><div>W</div><div>T</div><div>F</div><div>S</div>
+                </div>
+                <div class="grid grid-cols-7 gap-0.5 text-center">${miniCells.join('')}</div>
+              </div>
+            `;
+          }).join('');
+        }
+        return;
+      }
+
+      if (weekdaysEl) weekdaysEl.classList.remove('hidden');
+      if (gridEl) gridEl.classList.remove('hidden');
+      if (yearGridEl) yearGridEl.classList.add('hidden');
+
+      document.getElementById('cal-month-label').textContent = `${monthNames[calMonth]} ${calYear}`;
       const firstDay = new Date(calYear, calMonth, 1).getDay();
       const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
-      const todayIso = new Date().toISOString().slice(0, 10);
 
       const cells = [];
       for (let i = 0; i < firstDay; i++) cells.push('<div class="min-h-[82px] rounded-lg opacity-20"></div>');
@@ -1257,7 +1415,9 @@
 
         const pills = [
           ...bdays.map(p => `<div class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 truncate">🎂 ${esc(p.name)}</div>`),
-          ...occs.map(o => `<div class="text-[10px] px-1.5 py-0.5 rounded accent-bg text-white truncate">🎁 ${esc(o.name)}</div>`),
+          ...occs.map(o => o.type === 'Anniversary'
+            ? `<div class="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-200 truncate">💍 ${esc(o.name)}</div>`
+            : `<div class="text-[10px] px-1.5 py-0.5 rounded accent-bg text-white truncate">🎁 ${esc(o.name)}</div>`),
           ...rems.map(r => `<div class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 truncate">🔔 ${esc(r.eventName)}</div>`)
         ].join('');
 
@@ -1327,15 +1487,21 @@
       });
       occs.forEach(o => {
         const items = state.checklist.filter(c => c.occasionName === o.name);
+        const isAnniv = o.type === 'Anniversary';
+        const linked = getLinkedPeopleForOccasion(o);
+        const linkedHtml = linked.length
+          ? `<div class="text-[11px] flex flex-wrap gap-2">${linked.map(p => `<button type="button" onclick="closeModal('calendar-day-modal'); openPersonProfile('${esc(p.id)}')" class="underline text-rose-300 hover:text-rose-200 cursor-pointer">View ${esc(p.name)} &rarr;</button>`).join('')}</div>`
+          : '';
         parts.push(`
-          <div class="surface-2 p-3 space-y-1.5 border-l-4" style="border-left-color:var(--accent);">
+          <div class="surface-2 p-3 space-y-1.5 border-l-4 ${isAnniv ? 'border-rose-400' : ''}" ${isAnniv ? '' : 'style="border-left-color:var(--accent);"'}>
             <div class="flex items-center justify-between gap-2">
-              <button type="button" onclick="goToChecklistForEvent('${escJs(o.name)}')" class="font-semibold text-sm hover:underline cursor-pointer text-left">🎁 ${esc(o.name)}</button>
+              <button type="button" onclick="goToChecklistForEvent('${escJs(o.name)}')" class="font-semibold text-sm hover:underline cursor-pointer text-left">${isAnniv ? '💍' : '🎁'} ${esc(o.name)}</button>
               <div class="flex items-center gap-2 shrink-0">
                 <button type="button" onclick="closeModal('calendar-day-modal'); openEditOccasion('${esc(o.id)}')" class="text-[11px] underline text-[var(--muted)] hover:text-[var(--text)] cursor-pointer">Edit</button>
                 <span class="text-[10px] px-2 py-0.5 rounded-full surface-2">${esc(o.type || 'Holiday')} • ${o.leadDays ?? 14}d lead</span>
               </div>
             </div>
+            ${linkedHtml}
             <div class="text-xs text-[var(--muted)]">Budget: $${Number(o.budget || 0).toFixed(0)} • ${items.length} item${items.length === 1 ? '' : 's'} • <button type="button" onclick="goToChecklistForEvent('${escJs(o.name)}')" class="underline accent-text cursor-pointer">Go to checklist &rarr;</button></div>
           </div>
         `);
@@ -1475,12 +1641,13 @@
     function openEditOccasion(id) {
       const o = state.occasions.find(item => item.id === id);
       if (!o) return;
-      openModal('occasion-modal', { editId: o.id });
+      openModal('occasion-modal', { editId: o.id, linkedPersonIds: o.linkedPersonIds || [] });
       document.getElementById('o-name').value = o.name || '';
-      document.getElementById('o-type').value = o.type === 'Birthday' ? 'Birthday' : 'Holiday';
+      document.getElementById('o-type').value = ['Holiday', 'Birthday', 'Anniversary'].includes(o.type) ? o.type : 'Holiday';
       document.getElementById('o-date').value = o.date || '';
       document.getElementById('o-budget').value = o.budget || '';
       document.getElementById('o-lead').value = Number.isFinite(Number(o.leadDays)) ? o.leadDays : 14;
+      toggleOccasionLinkedPeople();
     }
 
     function openEditSelectedOccasion() {
@@ -1494,12 +1661,20 @@
       const name = document.getElementById('o-name').value.trim();
       if (!name) { showToast('Please enter an occasion name.'); return; }
       const leadRaw = parseInt(document.getElementById('o-lead').value, 10);
+      const typeVal = document.getElementById('o-type').value;
+      const linkedPersonIds = typeVal === 'Anniversary'
+        ? Array.from(new Set([
+            document.getElementById('o-person-1')?.value,
+            document.getElementById('o-person-2')?.value
+          ].filter(Boolean)))
+        : [];
       const data = {
         name,
-        type: document.getElementById('o-type').value === 'Birthday' ? 'Birthday' : 'Holiday',
+        type: ['Holiday', 'Birthday', 'Anniversary'].includes(typeVal) ? typeVal : 'Holiday',
         date: document.getElementById('o-date').value,
         budget: parseFloat(document.getElementById('o-budget').value || 0),
-        leadDays: Number.isFinite(leadRaw) && leadRaw >= 0 ? leadRaw : 14
+        leadDays: Number.isFinite(leadRaw) && leadRaw >= 0 ? leadRaw : 14,
+        linkedPersonIds
       };
       if (editId) {
         const o = state.occasions.find(item => item.id === editId);
