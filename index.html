@@ -468,8 +468,8 @@
           </select>
         </div>
         <div>
-          <label class="text-xs text-[var(--muted)] block mb-1">Date</label>
-          <input id="o-date" type="date" class="w-full p-2.5 rounded surface-2 text-sm" />
+          <label class="text-xs text-[var(--muted)] block mb-1">Date (MM/DD/YYYY — year optional)</label>
+          <input id="o-date" placeholder="e.g. 10/17/2025 or 10/17" class="w-full p-2.5 rounded surface-2 text-sm" />
         </div>
       </div>
       <div id="o-linked-people-wrap" class="hidden surface-2 p-3 space-y-2">
@@ -921,11 +921,18 @@
     function daysUntilDate(dateStr) {
       if (!dateStr) return 9999;
       const parts = String(dateStr).split('-');
+      if (parts.length === 2) return daysUntilBirthday(dateStr);
       if (parts.length !== 3) return 9999;
       const now = new Date(); now.setHours(0, 0, 0, 0);
       const target = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
       target.setHours(0, 0, 0, 0);
       return Math.round((target - now) / 86400000);
+    }
+
+    function matchesOccasionDate(o, iso, mmdd) {
+      if (!o || !o.date) return false;
+      if (o.date === iso) return true;
+      return !/^\d{4}-\d{2}-\d{2}$/.test(o.date) && normalizeBirthday(o.date) === mmdd;
     }
 
     function daysUntilBirthday(mmdd) {
@@ -1352,7 +1359,7 @@
               const iso = `${calYear}-${mm}-${dd}`;
               const bdays = state.people.filter(p => normalizeBirthday(p.birthday) === `${mm}-${dd}`);
               const hasBday = bdays.length > 0;
-              const occs = state.occasions.filter(o => o.date === iso);
+              const occs = state.occasions.filter(o => matchesOccasionDate(o, iso, `${mm}-${dd}`));
               const hasAnniv = occs.some(o => o.type === 'Anniversary');
               const hasHol = occs.some(o => o.type !== 'Anniversary');
               const isToday = iso === todayIso;
@@ -1405,7 +1412,7 @@
         const isToday = iso === todayIso;
 
         const bdays = state.people.filter(p => normalizeBirthday(p.birthday) === `${mm}-${dd}`);
-        const occs = state.occasions.filter(o => o.date === iso);
+        const occs = state.occasions.filter(o => matchesOccasionDate(o, iso, `${mm}-${dd}`));
         const rems = getRemindersForDate(iso);
 
         const pills = [
@@ -1436,9 +1443,20 @@
       state.occasions.forEach(o => {
         if (!o.date) return;
         const lead = Number.isFinite(Number(o.leadDays)) ? Number(o.leadDays) : 14;
-        const od = new Date(o.date + 'T00:00:00');
+        let od;
+        let eventDateStr = o.date;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(o.date)) {
+          od = new Date(o.date + 'T00:00:00');
+        } else {
+          const norm = normalizeBirthday(o.date);
+          if (!norm) return;
+          const [om, odDay] = norm.split('-').map(n => parseInt(n, 10));
+          if (!om || !odDay) return;
+          od = new Date(target.getFullYear(), om - 1, odDay);
+          eventDateStr = `${target.getFullYear()}-${norm}`;
+        }
         const diff = Math.round((od - target) / 86400000);
-        if (diff === lead) rems.push({ eventName: o.name, date: o.date, leadDays: lead });
+        if (diff === lead) rems.push({ eventName: o.name, date: eventDateStr, leadDays: lead });
       });
       state.people.forEach(p => {
         const norm = normalizeBirthday(p.birthday);
@@ -1464,7 +1482,7 @@
       };
 
       const bdays = state.people.filter(p => normalizeBirthday(p.birthday) === `${mm}-${dd}`);
-      const occs = state.occasions.filter(o => o.date === iso);
+      const occs = state.occasions.filter(o => matchesOccasionDate(o, iso, `${mm}-${dd}`));
       const rems = getRemindersForDate(iso);
 
       const parts = [];
@@ -1657,6 +1675,11 @@
       if (!name) { showToast('Please enter an occasion name.'); return; }
       const leadRaw = parseInt(document.getElementById('o-lead').value, 10);
       const typeVal = document.getElementById('o-type').value;
+      const rawDate = document.getElementById('o-date').value.trim();
+      const parsedDate = parseBirthdayField(rawDate);
+      const finalDate = parsedDate.birthday
+        ? (parsedDate.birthYear ? `${parsedDate.birthYear}-${parsedDate.birthday}` : parsedDate.birthday)
+        : rawDate;
       const linkedPersonIds = typeVal === 'Anniversary'
         ? Array.from(new Set([
             document.getElementById('o-person-1')?.value,
@@ -1666,7 +1689,7 @@
       const data = {
         name,
         type: ['Holiday', 'Birthday', 'Anniversary'].includes(typeVal) ? typeVal : 'Holiday',
-        date: document.getElementById('o-date').value,
+        date: finalDate,
         budget: parseFloat(document.getElementById('o-budget').value || 0),
         leadDays: Number.isFinite(leadRaw) && leadRaw >= 0 ? leadRaw : 14,
         linkedPersonIds
