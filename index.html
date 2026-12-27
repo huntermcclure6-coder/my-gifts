@@ -179,13 +179,28 @@
         </button>
       </div>
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <input
-          id="people-search"
-          type="search"
-          oninput="renderPeopleGrid()"
-          placeholder="Search people, likes, or wants..."
-          class="w-full sm:w-72 px-3 py-2 rounded-lg text-sm surface-2"
-        />
+        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <input
+            id="people-search"
+            type="search"
+            oninput="renderPeopleGrid()"
+            placeholder="Search people, likes, or wants..."
+            class="w-full sm:w-64 px-3 py-2 rounded-lg text-sm surface-2"
+          />
+          <select
+            id="people-sort"
+            onchange="renderPeopleGrid()"
+            class="px-3 py-2 rounded-lg text-sm surface-2 cursor-pointer"
+            title="Sort people"
+          >
+            <option value="name-asc">Sort: Name (A–Z)</option>
+            <option value="name-desc">Sort: Name (Z–A)</option>
+            <option value="bday-cal">Sort: Birthday (Jan–Dec)</option>
+            <option value="bday-soon">Sort: Birthday (Soonest)</option>
+            <option value="age-desc">Sort: Age (Oldest–Youngest)</option>
+            <option value="age-asc">Sort: Age (Youngest–Oldest)</option>
+          </select>
+        </div>
         <div id="people-group-pills" class="flex flex-wrap gap-1.5 text-xs">
           <button type="button" data-group="ALL" onclick="setPeopleGroupFilter('ALL')" class="px-3 py-1.5 rounded-full font-medium accent-bg text-white cursor-pointer">All</button>
           <button type="button" data-group="Family" onclick="setPeopleGroupFilter('Family')" class="px-3 py-1.5 rounded-full font-medium surface-2 cursor-pointer">Family</button>
@@ -209,7 +224,7 @@
             onclick="toggleChecklistWindow()"
             class="px-3 py-1.5 rounded-lg text-xs font-medium surface-2 hover:opacity-90 cursor-pointer"
           >
-            Next 90 Days (Auto-Synced)
+            Next 90 Days
           </button>
         </div>
         <div class="flex flex-wrap gap-2">
@@ -294,6 +309,9 @@
           <button type="button" onclick="document.getElementById('import-json-input').click()" class="flex-1 px-3 py-2 rounded-lg text-xs font-medium card hover:opacity-90 cursor-pointer">Import JSON</button>
           <input id="import-json-input" type="file" accept="application/json,.json" class="hidden" onchange="importStateJson(event)" />
         </div>
+        <button type="button" onclick="document.getElementById('import-csv-input').click()" class="w-full px-3 py-2 rounded-lg text-xs font-medium card hover:opacity-90 cursor-pointer">Import Birthdays CSV</button>
+        <input id="import-csv-input" type="file" accept="text/csv,.csv" class="hidden" onchange="importBirthdaysCsv(event)" />
+        <button type="button" onclick="syncNowToSheet()" class="w-full px-3 py-2 rounded-lg text-xs font-medium accent-bg text-white hover:opacity-90 cursor-pointer">Force Sync to Google Sheet</button>
       </div>
       <div class="flex justify-end pt-1">
         <button type="button" onclick="closeModal('settings-modal')" class="px-4 py-2 rounded-lg surface-2 text-sm cursor-pointer">Done</button>
@@ -333,12 +351,9 @@
         <option value="Coworker">Coworker</option>
         <option value="Other">Other</option>
       </select>
-      <div class="grid grid-cols-2 gap-2">
-        <div class="flex items-center gap-1">
-          <input id="p-bday" placeholder="MM/DD (e.g. 10/23)" class="w-full p-2.5 rounded surface-2 text-sm" />
-          <input id="p-bday-picker" type="date" onchange="applyDatePickerToBirthday(this.value, 'p-bday', 'p-year')" class="w-9 h-9 p-1 rounded surface-2 text-xs cursor-pointer shrink-0" title="Pick from calendar" />
-        </div>
-        <input id="p-year" placeholder="Birth Year (optional)" class="w-full p-2.5 rounded surface-2 text-sm" />
+      <div>
+        <label class="text-xs text-[var(--muted)] block mb-1">Birthday (MM/DD/YYYY — year optional)</label>
+        <input id="p-bday" placeholder="e.g. 10/23/1992 or 10/23" class="w-full p-2.5 rounded surface-2 text-sm" />
       </div>
       <input id="p-likes" placeholder="General likes (comma separated)" class="w-full p-2.5 rounded surface-2 text-sm" />
       <input id="p-notes" placeholder="Sizes / preferences / notes" class="w-full p-2.5 rounded surface-2 text-sm" />
@@ -377,11 +392,7 @@
             <option value="Coworker">Coworker</option>
             <option value="Other">Other</option>
           </select>
-          <div class="flex items-center gap-1">
-            <input id="prof-bday" placeholder="MM/DD (e.g. 10/23)" class="w-full p-2 rounded card text-sm" />
-            <input id="prof-bday-picker" type="date" onchange="applyDatePickerToBirthday(this.value, 'prof-bday', 'prof-year')" class="w-9 h-9 p-1 rounded card text-xs cursor-pointer shrink-0" title="Pick from calendar" />
-          </div>
-          <input id="prof-year" placeholder="Birth Year" class="w-full p-2 rounded card text-sm" />
+          <input id="prof-bday" placeholder="Birthday: MM/DD/YYYY (year optional)" class="w-full p-2 rounded card text-sm sm:col-span-2" />
         </div>
         <input id="prof-likes" placeholder="Likes (comma separated)" class="w-full p-2 rounded card text-sm" />
         <input id="prof-notes" placeholder="Sizes / notes" class="w-full p-2 rounded card text-sm" />
@@ -479,7 +490,11 @@
       </div>
       <div>
         <label class="text-xs text-[var(--muted)] block mb-1">Person</label>
-        <select id="c-person" class="w-full p-2.5 rounded surface-2 text-sm"></select>
+        <select id="c-person" onchange="updateChecklistWantsDropdown()" class="w-full p-2.5 rounded surface-2 text-sm"></select>
+      </div>
+      <div id="c-wants-picker-wrap" class="hidden">
+        <label class="text-xs text-[var(--muted)] block mb-1">Pull from Gift Wants &amp; Ideas</label>
+        <select id="c-wants-picker" onchange="applySelectedWantToChecklist(this.value)" class="w-full p-2.5 rounded surface-2 text-sm"></select>
       </div>
       <div>
         <label class="text-xs text-[var(--muted)] block mb-1">Gift Description</label>
@@ -633,11 +648,69 @@
       if (yearEl && y) yearEl.value = y;
     }
 
-    function esc(s) {
-      return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    function parseBirthdayField(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return { birthday: '', birthYear: '' };
+      const fullMatch = s.match(/^(\d{1,2})\s*[\/\-]\s*(\d{1,2})\s*[\/\-]\s*(\d{4})$/);
+      if (fullMatch) {
+        const mm = String(parseInt(fullMatch[1], 10)).padStart(2, '0');
+        const dd = String(parseInt(fullMatch[2], 10)).padStart(2, '0');
+        return { birthday: `${mm}-${dd}`, birthYear: fullMatch[3] };
+      }
+      const isoMatch = s.match(/^(\d{4})\s*[\/\-]\s*(\d{1,2})\s*[\/\-]\s*(\d{1,2})$/);
+      if (isoMatch) {
+        const mm = String(parseInt(isoMatch[2], 10)).padStart(2, '0');
+        const dd = String(parseInt(isoMatch[3], 10)).padStart(2, '0');
+        return { birthday: `${mm}-${dd}`, birthYear: isoMatch[1] };
+      }
+      return { birthday: normalizeBirthday(s), birthYear: '' };
+    }
+
+    function formatBirthdayDisplay(p) {
+      if (!p || !p.birthday) return '';
+      const norm = normalizeBirthday(p.birthday);
+      const parts = norm.split('-');
+      if (parts.length !== 2) return p.birthday;
+      const base = `${parts[0]}/${parts[1]}`;
+      return p.birthYear ? `${base}/${p.birthYear}` : base;
+    }
+
+    function updateChecklistWantsDropdown() {
+      const wrap = document.getElementById('c-wants-picker-wrap');
+      const sel = document.getElementById('c-wants-picker');
+      const personName = document.getElementById('c-person')?.value;
+      const person = state.people.find(p => p.name === personName);
+      const wants = person && Array.isArray(person.wants) ? person.wants : [];
+      if (!wrap || !sel) return;
+      if (!wants.length) {
+        wrap.classList.add('hidden');
+        sel.innerHTML = '';
+        return;
+      }
+      wrap.classList.remove('hidden');
+      sel.innerHTML = `<option value="">— Select from ${esc(person.name)}'s wants &amp; ideas —</option>` +
+        wants.map(w => `<option value="${esc(w.id)}">${esc(w.title)}${w.estCost ? ` ($${Number(w.estCost).toFixed(0)})` : ''}</option>`).join('');
+    }
+
+    function applySelectedWantToChecklist(wantId) {
+      if (!wantId) return;
+      const personName = document.getElementById('c-person')?.value;
+      const person = state.people.find(p => p.name === personName);
+      const want = person?.wants?.find(w => w.id === wantId);
+      if (!want) return;
+      document.getElementById('c-gift').value = want.title || '';
+      if (want.estCost) document.getElementById('c-est').value = Number(want.estCost);
     }
     function escJs(s) {
       return String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+    function esc(s) {
+      return String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
     function getActiveGasUrl() {
       return (DEFAULT_GAS_URL || '').trim();
@@ -679,19 +752,33 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       renderAll();
       const url = getActiveGasUrl();
-      if (url) {
-        document.getElementById('sync-status').textContent = 'Syncing to My Gifts Sheet...';
-        fetch(url, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'save', state })
-        }).then(() => {
-          document.getElementById('sync-status').textContent = 'Synced to My Gifts Sheet • ' + new Date().toLocaleTimeString();
-        }).catch(() => {
-          document.getElementById('sync-status').textContent = 'Saved locally (sync pending)';
+      if (!url) return;
+      const statusEl = document.getElementById('sync-status');
+      statusEl.textContent = 'Syncing to My Gifts Sheet...';
+      // Apps Script Web Apps accept text/plain POSTs cleanly without triggering CORS preflight blocks
+      fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'save', state })
+      })
+        .then(async res => {
+          const text = await res.text();
+          let data = null;
+          try { data = JSON.parse(text); } catch {}
+          if (data && data.ok === false) {
+            throw new Error(data.error || 'Apps Script returned ok: false');
+          }
+          statusEl.textContent = 'Synced to My Gifts Sheet • ' + new Date().toLocaleTimeString();
+        })
+        .catch(err => {
+          statusEl.textContent = 'Sync error: ' + (err && err.message ? err.message : 'Check deployment access');
+          showToast('Sheet sync failed — check Apps Script deployment.');
         });
-      }
+    }
+
+    function syncNowToSheet() {
+      saveLocalAndSync();
+      showToast('Attempted sync to Google Sheet.');
     }
 
     async function loadFromSheet() {
@@ -759,6 +846,7 @@
           : '<option value="Anyone">Anyone</option>';
         if (preset.occasionName && [...occSel.options].some(o => o.value === preset.occasionName)) occSel.value = preset.occasionName;
         if (preset.personName && [...perSel.options].some(o => o.value === preset.personName)) perSel.value = preset.personName;
+        updateChecklistWantsDropdown();
         if (!preset.editId) {
           document.getElementById('c-gift').value = '';
           document.getElementById('c-est').value = '';
@@ -901,11 +989,44 @@
 
     function renderPeopleGrid() {
       const q = (document.getElementById('people-search')?.value || '').trim().toLowerCase();
+      const sortMode = document.getElementById('people-sort')?.value || 'name-asc';
       const filtered = state.people.filter(p => {
         if (peopleGroupFilter !== 'ALL' && (p.group || 'Other') !== peopleGroupFilter) return false;
         if (!q) return true;
         return [p.name, p.group, (p.likes || []).join(' '), (p.wants || []).map(w => w.title).join(' '), p.notes].join(' ').toLowerCase().includes(q);
       });
+
+      const curYear = new Date().getFullYear();
+      const bdayCalKey = p => {
+        const norm = normalizeBirthday(p.birthday);
+        return norm && /^\d{2}-\d{2}$/.test(norm) ? norm : '99-99';
+      };
+      const ageOf = p => {
+        const y = parseInt(p.birthYear, 10);
+        return Number.isFinite(y) && y > 1900 && y <= curYear ? curYear - y : null;
+      };
+
+      filtered.sort((a, b) => {
+        if (sortMode === 'name-desc') return String(b.name || '').localeCompare(String(a.name || ''));
+        if (sortMode === 'bday-cal') return bdayCalKey(a).localeCompare(bdayCalKey(b));
+        if (sortMode === 'bday-soon') return daysUntilBirthday(a.birthday) - daysUntilBirthday(b.birthday);
+        if (sortMode === 'age-desc') {
+          const aa = ageOf(a), ab = ageOf(b);
+          if (aa === null && ab === null) return 0;
+          if (aa === null) return 1;
+          if (ab === null) return -1;
+          return ab - aa;
+        }
+        if (sortMode === 'age-asc') {
+          const aa = ageOf(a), ab = ageOf(b);
+          if (aa === null && ab === null) return 0;
+          if (aa === null) return 1;
+          if (ab === null) return -1;
+          return aa - ab;
+        }
+        return String(a.name || '').localeCompare(String(b.name || ''));
+      });
+
       document.getElementById('people-grid').innerHTML = filtered.length
         ? filtered.map(p => `
             <button type="button" onclick="openPersonProfile('${esc(p.id)}')" class="card p-4 space-y-2.5 text-left hover:border-[var(--accent)] transition cursor-pointer w-full">
@@ -916,7 +1037,7 @@
                 </div>
                 <span class="text-xs font-medium px-2 py-0.5 rounded-full surface-2 shrink-0">${esc(p.group || 'Person')}</span>
               </div>
-              <div class="text-xs text-[var(--muted)]">Birthday: <span class="text-[var(--text)]">${esc(p.birthday || '—')}</span> ${p.birthYear ? `(${esc(p.birthYear)})` : ''}</div>
+              <div class="text-xs text-[var(--muted)]">Birthday: <span class="text-[var(--text)]">${esc(formatBirthdayDisplay(p) || '—')}</span></div>
               <div class="text-xs"><span class="text-[var(--muted)]">Likes:</span> ${esc((p.likes || []).join(', ') || '—')}</div>
               <div class="flex flex-wrap gap-2 pt-2 border-t border-[var(--border)] text-[11px] text-[var(--muted)]">
                 <span>🎁 ${(p.wants || []).length} want${(p.wants || []).length === 1 ? '' : 's'}</span>
@@ -930,13 +1051,13 @@
     function addPerson() {
       const name = document.getElementById('p-name').value.trim();
       if (!name) { showToast('Please enter a name.'); return; }
-      const birthday = normalizeBirthday(document.getElementById('p-bday').value);
+      const { birthday, birthYear } = parseBirthdayField(document.getElementById('p-bday').value);
       state.people.push({
         id: 'p_' + Date.now(),
         name,
         group: document.getElementById('p-group').value,
         birthday,
-        birthYear: document.getElementById('p-year').value.trim(),
+        birthYear,
         likes: document.getElementById('p-likes').value.split(',').map(s => s.trim()).filter(Boolean),
         notes: document.getElementById('p-notes').value.trim(),
         photoUrl: '',
@@ -954,11 +1075,10 @@
       if (!p) return;
       document.getElementById('prof-avatar').innerHTML = renderAvatarHtml(p, 'w-12 h-12 text-sm');
       document.getElementById('prof-title').textContent = p.name;
-      document.getElementById('prof-subtitle').textContent = `${p.group || 'Person'} • Birthday: ${p.birthday || '—'}`;
+      document.getElementById('prof-subtitle').textContent = `${p.group || 'Person'} • Birthday: ${formatBirthdayDisplay(p) || '—'}`;
       document.getElementById('prof-name').value = p.name || '';
       document.getElementById('prof-group').value = p.group || 'Other';
-      document.getElementById('prof-bday').value = p.birthday || '';
-      document.getElementById('prof-year').value = p.birthYear || '';
+      document.getElementById('prof-bday').value = formatBirthdayDisplay(p);
       document.getElementById('prof-likes').value = (p.likes || []).join(', ');
       document.getElementById('prof-notes').value = p.notes || '';
       renderProfileLists(p);
@@ -989,10 +1109,11 @@
       const newName = document.getElementById('prof-name').value.trim();
       if (!newName) { showToast('Name cannot be empty.'); return; }
       const oldName = p.name;
+      const { birthday, birthYear } = parseBirthdayField(document.getElementById('prof-bday').value);
       p.name = newName;
       p.group = document.getElementById('prof-group').value;
-      p.birthday = normalizeBirthday(document.getElementById('prof-bday').value);
-      p.birthYear = document.getElementById('prof-year').value.trim();
+      p.birthday = birthday;
+      p.birthYear = birthYear;
       p.likes = document.getElementById('prof-likes').value.split(',').map(s => s.trim()).filter(Boolean);
       p.notes = document.getElementById('prof-notes').value.trim();
       if (oldName !== newName) {
@@ -1240,7 +1361,7 @@
     // ================= HOLIDAYS & CHECKLISTS =================
     function toggleChecklistWindow() {
       checklistWindowMode = checklistWindowMode === 'NEXT90' ? 'ALL' : 'NEXT90';
-      document.getElementById('window-toggle-btn').textContent = checklistWindowMode === 'NEXT90' ? 'Next 90 Days (Auto-Synced)' : 'Showing All Events';
+      document.getElementById('window-toggle-btn').textContent = checklistWindowMode === 'NEXT90' ? 'Next 90 Days' : 'All Events';
       renderHolidays();
     }
 
@@ -1272,6 +1393,16 @@
       let combinedRows = [...state.checklist];
       if (checklistWindowMode === 'NEXT90') {
         upcoming.forEach(ev => {
+          if (!state.checklist.some(c => c.occasionName === ev.label)) {
+            combinedRows.push({ isPlaceholder: true, occasionName: ev.label, personName: ev.personName });
+          }
+        });
+      } else {
+        const allEvents = [
+          ...state.occasions.map(o => ({ label: o.name, personName: '—' })),
+          ...state.people.filter(p => p.birthday).map(p => ({ label: `${p.name}'s Birthday`, personName: p.name }))
+        ];
+        allEvents.forEach(ev => {
           if (!state.checklist.some(c => c.occasionName === ev.label)) {
             combinedRows.push({ isPlaceholder: true, occasionName: ev.label, personName: ev.personName });
           }
@@ -1507,6 +1638,123 @@
           showToast('Imported JSON backup successfully.');
         } catch (err) {
           showToast('Invalid JSON file: ' + err.message);
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    // Minimal CSV row parser that respects quoted fields and delimiter (, or ;)
+    function parseCsvLine(line, delimiter = ',') {
+      const out = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"' && line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else if (ch === '"') {
+          inQuotes = !inQuotes;
+        } else if (ch === delimiter && !inQuotes) {
+          out.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur.trim());
+      return out;
+    }
+
+    // Imports birthdays from a CSV file (auto-detects , or ; delimiter)
+    function importBirthdaysCsv(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const lines = String(e.target.result || '')
+            .replace(/^\uFEFF/, '')
+            .split(/\r?\n/)
+            .map(l => l.trim())
+            .filter(Boolean);
+          if (lines.length < 2) {
+            showToast('CSV needs a header row and at least one person.');
+            return;
+          }
+
+          const firstLine = lines[0];
+          const delimiter = (firstLine.split(';').length > firstLine.split(',').length) ? ';' : ',';
+          const headers = parseCsvLine(firstLine, delimiter).map(h => h.toLowerCase());
+          const idx = patterns => headers.findIndex(h => patterns.some(p => h.includes(p)));
+
+          const nameIdx = idx(['name', 'person']);
+          const bdayIdx = idx(['birthday', 'birthdate', 'bday', 'dob', 'date']);
+          const yearIdx = idx(['year']);
+          const groupIdx = idx(['group', 'relation', 'relationship']);
+          const likesIdx = idx(['like', 'interest']);
+          const notesIdx = idx(['note', 'size']);
+
+          if (nameIdx === -1 || bdayIdx === -1) {
+            showToast('CSV must include Name and Birthday/Date columns.');
+            return;
+          }
+
+          let added = 0;
+          let updated = 0;
+
+          for (let i = 1; i < lines.length; i++) {
+            const cols = parseCsvLine(lines[i], delimiter);
+            const name = (cols[nameIdx] || '').trim();
+            if (!name) continue;
+
+            let rawBday = (cols[bdayIdx] || '').trim();
+            let birthYear = yearIdx !== -1 ? (cols[yearIdx] || '').trim() : '';
+
+            // Handle full ISO dates like 1983-10-23
+            const isoMatch = rawBday.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+            if (isoMatch) {
+              if (!birthYear) birthYear = isoMatch[1];
+              rawBday = `${isoMatch[2]}-${isoMatch[3]}`;
+            }
+
+            const birthday = normalizeBirthday(rawBday);
+            const group = groupIdx !== -1 && cols[groupIdx] ? cols[groupIdx].trim() : 'Other';
+            const likes = likesIdx !== -1 && cols[likesIdx]
+              ? cols[likesIdx].split(/[,;]/).map(s => s.trim()).filter(Boolean)
+              : [];
+            const notes = notesIdx !== -1 && cols[notesIdx] ? cols[notesIdx].trim() : '';
+
+            const existing = state.people.find(p => p.name.toLowerCase() === name.toLowerCase());
+            if (existing) {
+              if (birthday) existing.birthday = birthday;
+              if (birthYear) existing.birthYear = birthYear;
+              if (groupIdx !== -1 && cols[groupIdx]) existing.group = group;
+              if (likes.length) existing.likes = Array.from(new Set([...(existing.likes || []), ...likes]));
+              if (notes) existing.notes = notes;
+              updated++;
+            } else {
+              state.people.push({
+                id: 'p_' + Date.now() + '_' + i,
+                name,
+                group,
+                birthday,
+                birthYear,
+                likes,
+                notes,
+                photoUrl: '',
+                wants: [],
+                pastGifts: []
+              });
+              added++;
+            }
+          }
+
+          saveLocalAndSync();
+          showToast(`CSV imported: ${added} added, ${updated} updated.`);
+        } catch (err) {
+          showToast('CSV import error: ' + err.message);
         }
         event.target.value = '';
       };
