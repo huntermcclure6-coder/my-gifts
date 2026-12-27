@@ -645,6 +645,43 @@
     let toastTimer = null;
 
     // ================= HELPERS =================
+    function ordinalSuffix(n) {
+      const num = parseInt(n, 10);
+      if (!Number.isFinite(num) || num <= 0) return '';
+      const mod100 = num % 100;
+      if (mod100 >= 11 && mod100 <= 13) return num + 'th';
+      switch (num % 10) {
+        case 1: return num + 'st';
+        case 2: return num + 'nd';
+        case 3: return num + 'rd';
+        default: return num + 'th';
+      }
+    }
+
+    function getBirthdayLabelForYear(p, targetYear) {
+      if (!p || !p.name) return '';
+      const y = parseInt(p.birthYear, 10);
+      const yr = Number.isFinite(targetYear) ? targetYear : new Date().getFullYear();
+      if (Number.isFinite(y) && y > 1900 && y <= yr) {
+        const age = yr - y;
+        if (age > 0) return `${p.name}'s ${ordinalSuffix(age)} Birthday`;
+      }
+      return `${p.name}'s Birthday`;
+    }
+
+    function getAnniversaryLabelForYear(o, targetYear) {
+      if (!o || !o.name) return '';
+      if (o.type !== 'Anniversary') return o.name;
+      const m = String(o.date || '').trim().match(/^(\d{4})[-/]\d{1,2}[-/]\d{1,2}$/);
+      const yr = Number.isFinite(targetYear) ? targetYear : new Date().getFullYear();
+      if (m) {
+        const startYear = parseInt(m[1], 10);
+        const count = yr - startYear;
+        if (count > 0) return `${o.name} (${ordinalSuffix(count)})`;
+      }
+      return o.name;
+    }
+
     function normalizeBirthday(raw) {
       const s = String(raw || '').trim();
       if (!s) return '';
@@ -951,13 +988,16 @@
 
     function getUpcomingEvents(maxDays = 90) {
       const events = [];
+      const now = new Date(); now.setHours(0, 0, 0, 0);
       state.people.forEach(p => {
         if (!p.birthday) return;
         const d = daysUntilBirthday(p.birthday);
         if (d >= 0 && d <= maxDays) {
+          const evYear = new Date(now.getTime() + d * 86400000).getFullYear();
           events.push({
             days: d,
             label: `${p.name}'s Birthday`,
+            displayLabel: getBirthdayLabelForYear(p, evYear),
             personName: p.name,
             type: 'Birthday',
             sub: formatBirthdayDisplay(p) || p.birthday,
@@ -970,8 +1010,18 @@
         if (!o.date) return;
         const d = daysUntilDate(o.date);
         if (d >= 0 && d <= maxDays) {
+          const evYear = new Date(now.getTime() + d * 86400000).getFullYear();
           const linkedNames = getLinkedPeopleForOccasion(o).map(p => p.name).join(' & ');
-          events.push({ days: d, label: o.name, personName: linkedNames || '—', type: o.type || 'Holiday', sub: o.date, lead: Number.isFinite(Number(o.leadDays)) ? Number(o.leadDays) : 14, budget: Number(o.budget || 0) });
+          events.push({
+            days: d,
+            label: o.name,
+            displayLabel: getAnniversaryLabelForYear(o, evYear),
+            personName: linkedNames || '—',
+            type: o.type || 'Holiday',
+            sub: o.date,
+            lead: Number.isFinite(Number(o.leadDays)) ? Number(o.leadDays) : 14,
+            budget: Number(o.budget || 0)
+          });
         }
       });
       return events.sort((a, b) => a.days - b.days);
@@ -1006,7 +1056,7 @@
             return `
               <button type="button" onclick="goToChecklistForEvent('${escJs(e.label)}')" class="w-full text-left surface-2 p-3 flex items-center justify-between gap-3 hover:border-[var(--accent)] transition cursor-pointer">
                 <div>
-                  <div class="font-medium text-sm">${esc(e.label)} <span class="text-[11px] px-1.5 py-0.5 rounded surface-2 text-[var(--muted)] ml-1">${esc(e.type)}</span>${warnBadge}</div>
+                  <div class="font-medium text-sm">${esc(e.displayLabel || e.label)} <span class="text-[11px] px-1.5 py-0.5 rounded surface-2 text-[var(--muted)] ml-1">${esc(e.type)}</span>${warnBadge}</div>
                   <div class="text-xs text-[var(--muted)] mt-0.5">${esc(e.sub)} • Lead: <span class="accent-text font-medium">${e.lead}d before</span> • <span class="underline">View checklist &rarr;</span></div>
                 </div>
                 <span class="text-xs font-semibold px-2.5 py-1 rounded-full accent-bg text-white shrink-0">${e.days === 0 ? 'Today!' : e.days + 'd'}</span>
@@ -1364,8 +1414,8 @@
               const hasHol = occs.some(o => o.type !== 'Anniversary');
               const isToday = iso === todayIso;
               const tooltipParts = [
-                ...bdays.map(p => `🎂 ${p.name}'s Birthday`),
-                ...occs.map(o => `${o.type === 'Anniversary' ? '💍' : '🎁'} ${o.name}`)
+                ...bdays.map(p => `🎂 ${getBirthdayLabelForYear(p, calYear)}`),
+                ...occs.map(o => `${o.type === 'Anniversary' ? '💍' : '🎁'} ${getAnniversaryLabelForYear(o, calYear)}`)
               ];
               const tooltipAttr = tooltipParts.length ? `title="${esc(tooltipParts.join(' • '))}"` : '';
               const dots = [
@@ -1416,9 +1466,9 @@
         const rems = getRemindersForDate(iso);
 
         const pills = [
-          ...bdays.map(p => `<div class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 truncate">🎂 ${esc(p.name)}</div>`),
+          ...bdays.map(p => `<div class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 truncate">🎂 ${esc(getBirthdayLabelForYear(p, calYear))}</div>`),
           ...occs.map(o => o.type === 'Anniversary'
-            ? `<div class="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-200 truncate">💍 ${esc(o.name)}</div>`
+            ? `<div class="text-[10px] px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-200 truncate">💍 ${esc(getAnniversaryLabelForYear(o, calYear))}</div>`
             : `<div class="text-[10px] px-1.5 py-0.5 rounded accent-bg text-white truncate">🎁 ${esc(o.name)}</div>`),
           ...rems.map(r => `<div class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 truncate">🔔 ${esc(r.eventName)}</div>`)
         ].join('');
@@ -1488,10 +1538,11 @@
       const parts = [];
       bdays.forEach(p => {
         const eventName = `${p.name}'s Birthday`;
+        const displayTitle = getBirthdayLabelForYear(p, year);
         parts.push(`
           <div class="surface-2 p-3 space-y-1.5 border-l-4 border-sky-400">
             <div class="flex items-center justify-between gap-2">
-              <button type="button" onclick="goToChecklistForEvent('${escJs(eventName)}')" class="font-semibold text-sm hover:underline cursor-pointer text-left">🎂 ${esc(eventName)}</button>
+              <button type="button" onclick="goToChecklistForEvent('${escJs(eventName)}')" class="font-semibold text-sm hover:underline cursor-pointer text-left">🎂 ${esc(displayTitle)}</button>
               <button type="button" onclick="closeModal('calendar-day-modal'); openPersonProfile('${esc(p.id)}')" class="text-[11px] underline text-[var(--muted)] hover:text-[var(--text)] cursor-pointer">View Profile &rarr;</button>
             </div>
             <div class="text-xs text-[var(--muted)]">Likes: ${esc((p.likes || []).join(', ') || '—')} • <button type="button" onclick="goToChecklistForEvent('${escJs(eventName)}')" class="underline accent-text cursor-pointer">Go to checklist &rarr;</button></div>
@@ -1501,6 +1552,7 @@
       occs.forEach(o => {
         const items = state.checklist.filter(c => c.occasionName === o.name);
         const isAnniv = o.type === 'Anniversary';
+        const displayTitle = getAnniversaryLabelForYear(o, year);
         const linked = getLinkedPeopleForOccasion(o);
         const linkedHtml = linked.length
           ? `<div class="text-[11px] flex flex-wrap gap-2">${linked.map(p => `<button type="button" onclick="closeModal('calendar-day-modal'); openPersonProfile('${esc(p.id)}')" class="underline text-rose-300 hover:text-rose-200 cursor-pointer">View ${esc(p.name)} &rarr;</button>`).join('')}</div>`
@@ -1508,7 +1560,7 @@
         parts.push(`
           <div class="surface-2 p-3 space-y-1.5 border-l-4 ${isAnniv ? 'border-rose-400' : ''}" ${isAnniv ? '' : 'style="border-left-color:var(--accent);"'}>
             <div class="flex items-center justify-between gap-2">
-              <button type="button" onclick="goToChecklistForEvent('${escJs(o.name)}')" class="font-semibold text-sm hover:underline cursor-pointer text-left">${isAnniv ? '💍' : '🎁'} ${esc(o.name)}</button>
+              <button type="button" onclick="goToChecklistForEvent('${escJs(o.name)}')" class="font-semibold text-sm hover:underline cursor-pointer text-left">${isAnniv ? '💍' : '🎁'} ${esc(displayTitle)}</button>
               <div class="flex items-center gap-2 shrink-0">
                 <button type="button" onclick="closeModal('calendar-day-modal'); openEditOccasion('${esc(o.id)}')" class="text-[11px] underline text-[var(--muted)] hover:text-[var(--text)] cursor-pointer">Edit</button>
                 <span class="text-[10px] px-2 py-0.5 rounded-full surface-2">${esc(o.type || 'Holiday')} • ${o.leadDays ?? 14}d lead</span>
