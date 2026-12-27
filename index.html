@@ -775,24 +775,19 @@
       if (!url) return;
       const statusEl = document.getElementById('sync-status');
       statusEl.textContent = 'Syncing to My Gifts Sheet...';
-      // Apps Script Web Apps accept text/plain POSTs cleanly without triggering CORS preflight blocks
+      // Apps Script Web Apps redirect POST responses (302); mode: 'no-cors' avoids false CORS errors on GitHub Pages
       fetch(url, {
         method: 'POST',
+        mode: 'no-cors',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ action: 'save', state })
       })
-        .then(async res => {
-          const text = await res.text();
-          let data = null;
-          try { data = JSON.parse(text); } catch {}
-          if (data && data.ok === false) {
-            throw new Error(data.error || 'Apps Script returned ok: false');
-          }
-          statusEl.textContent = 'Synced to My Gifts Sheet • ' + new Date().toLocaleTimeString();
+        .then(() => {
+          statusEl.textContent = 'Sent to My Gifts Sheet • ' + new Date().toLocaleTimeString();
         })
         .catch(err => {
-          statusEl.textContent = 'Sync error: ' + (err && err.message ? err.message : 'Check deployment access');
-          showToast('Sheet sync failed — check Apps Script deployment.');
+          statusEl.textContent = 'Sync error: ' + (err && err.message ? err.message : 'Network error');
+          showToast('Sheet sync failed — check your connection or Apps Script URL.');
         });
     }
 
